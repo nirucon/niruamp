@@ -1,3 +1,18 @@
+# NIRUAMP 0.8.0
+
+- **Session handoff.** With NIRUX's `nirux handoff HOST` (NIRULINK 0.2) the
+  music moves to the machine you sit at: the track at the same second,
+  playing or paused, the queue, the album or playlist it plays from,
+  shuffle, repeat and the volume. NIRUAMP answers NIRULINK's app contract on
+  its own socket (`$XDG_RUNTIME_DIR/nirulink/app/PID.sock`, 0600) and passes
+  the requests to NPLAY 2.1 (`handoff.dump`, `handoff.restore`,
+  `handoff.done`); on the source the music pauses when the handoff is done
+  (`--keep` leaves it playing). A NIRUAMP started by a handoff hands the
+  state to NPLAY before its first frame. With an older NPLAY nothing changes.
+- Tests: a unit test with a fake service, and the X11 test starts NIRUAMP
+  with a handed-over state and checks the song, the second, the contract
+  dump and the pause.
+
 # NIRUAMP 0.7.1
 
 - **The clock follows the music.** The LED clock counts on locally between

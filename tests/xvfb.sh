@@ -87,6 +87,12 @@ if m == "play":
 elif m == "queue_first":
     q = call("state.snapshot", {}, 2)["playback"]["queue"]
     print(q[0]["key"] if q else "-")
+elif m == "handoff_dump":
+    r = call("handoff.dump", {}, 2)
+    st = (r.get("windows") or [{}])[0].get("state") if "windows" in r else None
+    print("-" if st is None else "%s %d" % (st["playing"], int(st["position"])))
+elif m == "position":
+    print(int(call("state.snapshot", {}, 2)["playback"]["position"]))
 elif m == "state":
     st = call("state.snapshot", {}, 2)["playback"]
     cur = (st.get("current") or {}).get("title") or "-"
@@ -216,4 +222,54 @@ i=0; while kill -0 "$AMP" 2>/dev/null && [ $i -lt 30 ]; do sleep 0.1; i=$((i + 1
 kill -0 "$AMP" 2>/dev/null && fail "close button did not quit"
 [ -f "$XDG_STATE_HOME/niruamp/window.toml" ] || fail "window state not saved"
 echo "close ok"
+# Session handoff (NIRULINK): a NIRUAMP started with a handed-over state
+# puts it into NPLAY (the second track at 0:42, playing); its contract
+# socket answers for NPLAY; `done` pauses. Needs NPLAY 2.1 (handoff.*).
+if [ "$(rpc handoff_dump 2>/dev/null || echo -)" = "-" ]; then
+  echo "handoff skipped (NPLAY without handoff.*)"
+else
+  T2="$HOME/Music/Artist/Album/02 Song 2.wav"
+  mkdir -p "$XDG_RUNTIME_DIR/nirulink/in"; chmod 700 "$XDG_RUNTIME_DIR/nirulink" "$XDG_RUNTIME_DIR/nirulink/in"
+  python3 - "$XDG_RUNTIME_DIR/nirulink/in/amp.json" <<'PY'
+import json, os, sys, time
+t = {"source": "local", "id": "~/Music/Artist/Album/02 Song 2.wav", "title": "Song 2",
+     "path": "~/Music/Artist/Album/02 Song 2.wav", "url": "~/Music/Artist/Album/02 Song 2.wav",
+     "kind": "track", "seekable": True, "duration": 120}
+st = {"v": 1, "current": t, "position": 42.0, "playing": True, "volume": 60, "queue": [],
+      "play_context": [t], "context_index": 0}
+fd = os.open(sys.argv[1], os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+os.write(fd, json.dumps({"v": 1, "source": "void3", "created": int(time.time()), "options": {},
+    "files": {}, "apps": [{"app": "niruamp", "state": st}]}).encode())
+os.close(fd)
+PY
+  NIRULINK_RESTORE="$XDG_RUNTIME_DIR/nirulink/in/amp.json" "$BIN" 2>"$SB/amp.err" &
+  AMP=$!
+  PIDS="$PIDS $AMP"
+  wait_state 4 Song_2
+  wait_state 1 playing
+  [ "$(rpc position)" -ge 42 ] || fail "handoff position $(rpc position)"
+  [ -S "$XDG_RUNTIME_DIR/nirulink/app/$AMP.sock" ] || fail "no NIRULINK contract socket"
+  python3 - "$XDG_RUNTIME_DIR/nirulink/app/$AMP.sock" >"$SB/dump" <<'PY'
+import json, socket, struct, sys
+def ask(req):
+    s = socket.socket(socket.AF_UNIX); s.settimeout(2); s.connect(sys.argv[1])
+    b = json.dumps(req).encode(); s.sendall(struct.pack(">I", len(b)) + b)
+    d = b""
+    while len(d) < 4 or len(d) < 4 + struct.unpack(">I", d[:4])[0]:
+        c = s.recv(65536)
+        if not c: break
+        d += c
+    return json.loads(d[4:])
+r = ask({"op": "handoff.dump", "v": 1})
+st = r["windows"][0]["state"]
+print(r["app"], st["playing"], int(st["position"]), r["paths"][0]["path"])
+ask({"op": "handoff.done", "v": 1, "target": "othala", "pause": True})
+PY
+  read -r app playing pos path <"$SB/dump"
+  [ "$app $playing $path" = "niruamp True ~/Music/Artist/Album/02 Song 2.wav" ] || fail "contract dump: $(cat "$SB/dump")"
+  [ "$pos" -ge 42 ] || fail "contract dump position $pos"
+  wait_state 1 paused
+  kill "$AMP"
+  echo "handoff ok"
+fi
 echo "PASS"

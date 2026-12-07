@@ -71,6 +71,9 @@ about 15 ms, and no CPU at all while nothing changes.
 - A short welcome sound on the first start after login, at 35 % by default
   (Settings: off, 20, 35, 50, 75 or 100 %); later starts in the same login
   are silent.
+- Session handoff (NIRUX `nirux handoff HOST`, NIRULINK): the song comes
+  over at the same second with its queue and volume, and the music on the
+  other machine pauses. Needs NPLAY 2.1.
 
 ## Requirements
 

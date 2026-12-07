@@ -8,8 +8,10 @@
 mod app;
 mod config;
 mod gui;
+mod handoff;
 mod hyprland;
 mod model;
+mod nirulink_contract;
 mod omarchy;
 mod platform;
 mod protocol;
@@ -48,6 +50,9 @@ It remains fully usable standalone.";
 
 fn main() {
     let started = std::time::Instant::now();
+    // A handoff from another machine (`nirux handoff`): taken before any
+    // thread exists, since it changes the environment.
+    let handed = nirulink_contract::take_restore(handoff::APP);
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.iter().any(|a| a == "--version" || a == "-V") {
         println!("NIRUAMP {}", env!("CARGO_PKG_VERSION"));
@@ -90,6 +95,10 @@ fn main() {
         }
     };
     let backend = platform::ensure_backend(&prefs, true);
+    let _handoff = backend
+        .as_ref()
+        .ok()
+        .and_then(|b| handoff::start(&b.socket, handed));
 
     let (w, h) = if prefs.window_shade {
         (window_state.normal_width.max(420.0), 58.0)
