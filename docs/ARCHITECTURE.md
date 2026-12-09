@@ -5,7 +5,7 @@
 NIRUAMP is a graphical presentation layer. NPLAY is the required playback
 engine and owns the authoritative queue, transport, providers, library,
 artwork acquisition, listening statistics, notifications and MPRIS. The
-frontend never starts mpv, librespot, a scanner or a statistics pipeline.
+frontend never starts mpv, the Spotify engine (niruspot or librespot), a scanner or a statistics pipeline.
 
 The two programs meet at NPLAY's versioned local service (protocol 1, shipped in
 NPLAY 1.7.1). See [PROTOCOL.md](PROTOCOL.md).

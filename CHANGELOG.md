@@ -1,3 +1,12 @@
+# NIRUAMP 0.8.1
+
+- Spotify local playback goes through NPLAY's new engine NIRUSPOT (NPLAY
+  2.1.1; NIRUX installs it with NPLAY). **Settings → Sources → Spotify**
+  says "no local engine · nirux update installs niruspot" instead of
+  "install librespot", and the AUTHORIZE texts explain that the login is
+  stored once and reused after restarts and updates. No protocol change:
+  NIRUAMP still only asks NPLAY.
+
 # NIRUAMP 0.8.0
 
 - **Session handoff.** With NIRUX's `nirux handoff HOST` (NIRULINK 0.2) the

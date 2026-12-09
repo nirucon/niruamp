@@ -76,7 +76,7 @@ pub(crate) enum Modal {
         name: String,
         url: String,
     },
-    /// Local Spotify playback needs librespot authorization (NPLAY 1.8.1+).
+    /// Local Spotify playback needs a one-time authorization (NPLAY 1.8.1+).
     SpotifyLocalAuth {
         message: String,
     },
@@ -1273,7 +1273,7 @@ impl NiruampApp {
         }
     }
 
-    /// Start NPLAY's local librespot OAuth flow (NPLAY 1.8.1+). The browser
+    /// Start NPLAY's local engine OAuth flow (NPLAY 1.8.1+). The browser
     /// is opened by NPLAY; the result arrives as `spotify.local_auth`.
     pub(crate) fn authorize_spotify_local(&mut self) {
         if !self.capabilities.spotify_local_authorize || self.spotify_local_authorizing {
@@ -2932,7 +2932,7 @@ impl NiruampApp {
                                 ui.label(RichText::new("AUTHORIZE LOCAL SPOTIFY PLAYBACK").strong().color(p.foreground));
                                 ui.add_space(4.0);
                                 ui.label(RichText::new(message.as_str()).color(p.warning));
-                                ui.label(RichText::new("NPLAY opens Spotify's sign-in page in your browser once; librespot then keeps the credentials for later starts.").small().color(p.muted));
+                                ui.label(RichText::new("NPLAY opens Spotify's sign-in page in your browser once; its local engine (NIRUSPOT) then keeps the login for later starts, reboots and updates.").small().color(p.muted));
                                 ui.add_space(8.0);
                                 ui.horizontal(|ui| {
                                     submit = ui

@@ -85,8 +85,10 @@ about 15 ms, and no CPU at all while nothing changes.
   AUTHORIZE LOCAL**.
 - The prebuilt binary is static (musl): no glibc version, GL, EGL or
   xkbcommon libraries are needed. Building from source needs Rust 1.85+.
-- Optional: `cava` (visualization), `yt-dlp`, `librespot`, Navidrome
-  credentials, Spotify Premium, a StatusNotifierItem tray host.
+- Optional: `cava` (visualization), `yt-dlp`, Navidrome
+  credentials, Spotify Premium, a StatusNotifierItem tray host. Local
+  Spotify playback uses NPLAY's engine NIRUSPOT (NPLAY 2.1.1+; NIRUX and
+  NPLAY's installer install it), or a distribution `librespot`.
 
 ## Installation
 

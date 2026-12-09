@@ -123,4 +123,4 @@ if command -v gtk-update-icon-cache >/dev/null; then gtk-update-icon-cache -q "$
 printf "%s✓%s Installed %s\n" "$G" "$N" "$BIN/niruamp"
 printf "%s✓%s Desktop entry %s\n" "$G" "$N" "$APPS/niruamp.desktop"
 printf "\nRun: niruamp\nNPLAY remains available standalone: nplay\n"
-printf "Optional dependencies: cava (visualization), yt-dlp (YouTube), librespot (Spotify local playback).\n"
+printf "Optional dependencies: cava (visualization), yt-dlp (YouTube), niruspot (Spotify local playback; NPLAY 2.1.1 installs it).\n"

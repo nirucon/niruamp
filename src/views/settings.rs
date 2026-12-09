@@ -464,7 +464,7 @@ impl NiruampApp {
         });
     }
 
-    /// Local playback (librespot) authorization. Shown only when NPLAY
+    /// Local playback (NIRUSPOT or librespot) authorization. Shown only when NPLAY
     /// advertises `spotify_local_authorize` (1.8.1+); older NPLAY keeps the
     /// 0.5.1 layout.
     fn settings_spotify_local(&mut self, ui: &mut Ui, scale: f32) {
@@ -486,7 +486,7 @@ impl NiruampApp {
             );
             if !available {
                 ui.label(
-                    RichText::new("install librespot")
+                    RichText::new("no local engine · nirux update installs niruspot")
                         .size(s(8.0))
                         .color(p.warning),
                 );
@@ -508,7 +508,7 @@ impl NiruampApp {
             let button = ui
                 .add_enabled(!authorizing, crate::gui::Button::new(label).small())
                 .on_hover_text(
-                    "NPLAY opens Spotify's sign-in page for its local librespot receiver. Needed once; librespot keeps the credentials.",
+                    "NPLAY opens Spotify's sign-in page for its local Spotify engine (NIRUSPOT). Needed once: the login is stored and reused after restarts and updates.",
                 );
             if button.clicked() {
                 self.authorize_spotify_local();

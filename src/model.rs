@@ -207,10 +207,10 @@ pub struct Capabilities {
     /// NPLAY 1.8.1+ (protocol 1.2): `spotify.local_authorize` exists.
     #[serde(default)]
     pub spotify_local_authorize: bool,
-    /// NPLAY 1.8.1+: librespot is installed for local Spotify playback.
+    /// NPLAY 1.8.1+: a local engine (niruspot or librespot) is installed.
     #[serde(default)]
     pub spotify_local: bool,
-    /// NPLAY 1.8.1+: librespot has cached credentials.
+    /// NPLAY 1.8.1+: the local engine has stored credentials.
     #[serde(default)]
     pub spotify_local_authorized: bool,
     #[serde(default)]
