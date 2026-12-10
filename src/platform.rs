@@ -193,6 +193,7 @@ fn spawn_backend(prefs: &Preferences, socket: &Path) -> Result<BackendHandle, De
         if UnixStream::connect(socket).is_ok() {
             match Client::connect(socket) {
                 Ok((client, snapshot)) => {
+                    reap(child);
                     return Ok(BackendHandle {
                         client,
                         snapshot,
@@ -206,6 +207,7 @@ fn spawn_backend(prefs: &Preferences, socket: &Path) -> Result<BackendHandle, De
                     if let ClientError::Backend(err) = &e {
                         if err.code != -32010 {
                             let _ = child.kill();
+                            reap(child);
                             return Err(DependencyError {
                                 title: "NPLAY service handshake failed".into(),
                                 message: e.to_string(),
@@ -221,6 +223,7 @@ fn spawn_backend(prefs: &Preferences, socket: &Path) -> Result<BackendHandle, De
     }
     let tail = log_tail(&log_path);
     let _ = child.kill();
+    reap(child);
     Err(DependencyError {
         title: "NPLAY service did not become ready".into(),
         message: format!(
@@ -231,6 +234,23 @@ fn spawn_backend(prefs: &Preferences, socket: &Path) -> Result<BackendHandle, De
             .into(),
         log_tail: tail,
     })
+}
+
+/// Collect the NPLAY child's exit status whenever it ends, so a service that
+/// leaves (idle exit, a crash, a kill) does not stay behind as a zombie while
+/// NIRUAMP runs. A thread blocks in `wait`: no polling, no wake-ups until the
+/// child exits. If the thread cannot start, the child is waited for on the
+/// spot only when it has already exited.
+pub(crate) fn reap(mut child: std::process::Child) {
+    let spawned = thread::Builder::new()
+        .name("niruamp-nplay-reap".into())
+        .stack_size(64 * 1024)
+        .spawn(move || {
+            let _ = child.wait();
+        });
+    if let Err(e) = spawned {
+        eprintln!("niruamp: cannot watch the NPLAY service process: {e}");
+    }
 }
 
 pub fn ensure_backend(
@@ -444,5 +464,33 @@ mod tests {
         handle.join().unwrap();
         assert!(!path.exists());
         let _ = fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(test)]
+mod reap_tests {
+    use super::reap;
+    use std::process::Command;
+    use std::time::{Duration, Instant};
+
+    fn state(pid: u32) -> Option<char> {
+        let s = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+        s.rsplit_once(')')?.1.trim_start().chars().next()
+    }
+
+    #[test]
+    fn a_finished_service_child_is_reaped() {
+        let child = Command::new("sh")
+            .args(["-c", "sleep 0.2"])
+            .spawn()
+            .unwrap();
+        let pid = child.id();
+        reap(child);
+        let deadline = Instant::now() + Duration::from_secs(5);
+        // Gone from /proc means reaped; a zombie would stay as state Z.
+        while let Some(st) = state(pid) {
+            assert!(Instant::now() < deadline, "child {pid} left in state {st}");
+            std::thread::sleep(Duration::from_millis(50));
+        }
     }
 }

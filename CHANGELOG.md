@@ -22,6 +22,12 @@
   high halves of CAVA's mono bars. Nothing wakes in silence. New setting
   `visualization_source` (`auto`, the default, or `nplay` for NPLAY's CAVA
   stream, which stays the fallback).
+- **No more zombie NPLAY.** When NIRUAMP had started the NPLAY service and
+  the service later left (idle exit after 25 s without playback, a crash),
+  its finished process stayed behind as a zombie for as long as NIRUAMP ran.
+  A thread now waits for the child and collects it the moment it exits (no
+  polling, no wake-ups before that). Test: a finished service child leaves
+  no zombie.
 - Tests: unit tests for the filter configuration, the band math, presets,
   flat and off, and stream matching; `tests/eq-null-sink.sh` checks routing,
   the measured spectrum, live changes and cleanup in a private PipeWire.
