@@ -47,6 +47,12 @@ about 15 ms, and no CPU at all while nothing changes.
   and foreground, and are drawn in code: no bitmaps from other products.
 - Fullscreen visual mode (`F11`): black screen, centred track, artist and
   album, themed CAVA bars and progress.
+- With NIRUAUVI installed (NIRUX installs it), the spectrum and the Hi-Fi
+  Deck's VU meters come from NIRUAUVI's shared analysis service: one capture
+  shared with the lock screen and the other visualisers, real left and right
+  levels on the meters with VU ballistics (0 VU at -14 dBFS RMS), and no
+  frames at all in silence. `visualization_source = "nplay"` keeps NPLAY's
+  CAVA stream.
 - Real CAVA visualization at up to 30 fps (30/20/15 in Settings), pushed by
   NPLAY 1.8's visualization stream; it pauses (and NPLAY stops CAVA) while
   the window is hidden, covered, minimized or in the tray. Levels are shown
@@ -285,7 +291,7 @@ never reads or displays them.
 
 - **"NPLAY is missing or too old".** Install or update NPLAY (1.7.3+); with
   NIRUX, `nirux extras install niruamp` does it for you.
-- **No spectrum.** Install `cava`. Visualization depends on what CAVA can
+- **No spectrum.** Install `niruauvi` (or `cava`). Visualization depends on what CAVA can
   capture from your audio setup; live radio and YouTube depend on that too.
 - **"EQ unavailable".** The message names the cause: PipeWire tools or the
   filter-chain module missing, or WirePlumber not running. The helper's log
@@ -302,8 +308,8 @@ Known limits:
 - The equalizer covers NPLAY's players only (mpv and NIRUSPOT), not the
   Spotify desktop app or other programs. No `.wsz` skins: the three built-in
   skins are drawn in code.
-- CAVA's output is mono, so the Hi-Fi Deck's two VU meters show the low and
-  high halves of the spectrum, not left and right.
+- Without NIRUAUVI, CAVA's output is mono, so the Hi-Fi Deck's two VU meters
+  show the low and high halves of the spectrum, not left and right.
 - Live radio cannot seek; some source-specific operations are backend limits
   and show as disabled.
 

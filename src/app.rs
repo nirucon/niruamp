@@ -178,6 +178,13 @@ pub(crate) struct VisState {
     pub(crate) stream_unsupported: bool,
     pub(crate) subscribed_fps: u32,
     pub(crate) last_frame: Instant,
+    /// Frames from NIRUAUVI's service instead of NPLAY (when installed).
+    pub(crate) auvi: Option<crate::auvi::Feed>,
+    pub(crate) auvi_mode: bool,
+    pub(crate) auvi_seen: u64,
+    pub(crate) auvi_retry: Option<Instant>,
+    /// Left and right VU needles (NIRUAUVI levels, VU ballistics).
+    pub(crate) meters: [niruauvi_core::smooth::Meter; 2],
 }
 
 impl Default for VisState {
@@ -200,6 +207,11 @@ impl Default for VisState {
             stream_unsupported: false,
             subscribed_fps: 0,
             last_frame: Instant::now(),
+            auvi: None,
+            auvi_mode: false,
+            auvi_seen: 0,
+            auvi_retry: None,
+            meters: Default::default(),
         }
     }
 }
@@ -1451,6 +1463,9 @@ impl NiruampApp {
     }
 
     fn maybe_visualization(&mut self, ctx: &Context) {
+        if self.maybe_auvi(ctx) {
+            return;
+        }
         let visible = self.immersive || self.tab != Tab::Settings || self.prefs.show_visualization;
         let should = (self.prefs.show_visualization || self.immersive)
             && self.capabilities.visualization
@@ -1516,6 +1531,89 @@ impl NiruampApp {
         if !self.capabilities.visualization {
             self.vis.started = false;
         }
+    }
+
+    /// The NIRUAUVI path. True while it owns the spectrum (NIRUAUVI is
+    /// installed and `visualization_source` is not `nplay`).
+    fn maybe_auvi(&mut self, ctx: &Context) -> bool {
+        let use_auvi = self.prefs.visualization_source != "nplay" && crate::auvi::available();
+        if !use_auvi {
+            if self.vis.auvi_mode {
+                self.vis.auvi = None;
+                self.vis.auvi_mode = false;
+                self.vis.target.clear();
+                self.vis.displayed.clear();
+                self.vis.settled = true;
+            }
+            return false;
+        }
+        let visible = self.immersive || self.tab != Tab::Settings || self.prefs.show_visualization;
+        let want = (self.prefs.show_visualization || self.immersive)
+            && visible
+            && matches!(self.playback.status.as_str(), "playing" | "paused")
+            && !self.hidden_to_tray
+            && !ctx.input(|i| i.viewport().minimized.unwrap_or(false))
+            && self.window_visible();
+        if !self.vis.auvi_mode {
+            // Leave NPLAY's CAVA path first.
+            if self.vis.started || self.vis.requested_start {
+                if !self.vis.stop_sent {
+                    self.stop_visualization();
+                }
+                self.vis.requested_start = false;
+            }
+            self.vis.auvi_mode = true;
+        }
+        self.vis.active = want;
+        let fps = self.vis_fps();
+        if !want {
+            if self.vis.auvi.take().is_some() {
+                self.vis.target.iter_mut().for_each(|v| *v = 0.0);
+                self.vis.meters.iter_mut().for_each(|m| m.set(0.0, 0.0));
+                self.vis.settled = false;
+            }
+            return true;
+        }
+        if self
+            .vis
+            .auvi
+            .as_ref()
+            .is_some_and(|f| f.ended() || f.fps != fps)
+        {
+            self.vis.auvi = None;
+        }
+        if self.vis.auvi.is_none() && self.vis.auvi_retry.is_none_or(|t| Instant::now() >= t) {
+            self.vis.auvi = crate::auvi::Feed::start(VIS_BARS as u16, fps, self.wake.clone());
+            self.vis.auvi_retry = self
+                .vis
+                .auvi
+                .is_none()
+                .then(|| Instant::now() + Duration::from_secs(2));
+            if self.vis.auvi.is_none() {
+                ctx.request_repaint_after(Duration::from_secs(2));
+            }
+        }
+        true
+    }
+
+    /// Take NIRUAUVI's newest frame as the bars' and meters' target.
+    fn take_auvi_frame(&mut self) {
+        let Some(feed) = self.vis.auvi.as_ref() else {
+            return;
+        };
+        let Some(f) = feed.take(self.vis.auvi_seen) else {
+            return;
+        };
+        self.vis.auvi_seen = f.seq;
+        self.vis.last_frame = Instant::now();
+        if f.bars.len() != self.vis.displayed.len() {
+            self.vis.displayed.reset(&vec![0.0; f.bars.len()]);
+        }
+        self.vis.target = f.bars;
+        for c in 0..2 {
+            self.vis.meters[c].set(f.rms[c], f.peak[c]);
+        }
+        self.vis.settled = false;
     }
 
     fn subscribe_visualization(&mut self) {
@@ -1657,7 +1755,7 @@ impl NiruampApp {
 
     /// When the spectrum needs its next frame, if at all.
     fn vis_next(&self) -> Option<Instant> {
-        if !self.vis.active {
+        if !self.vis.active && !(self.vis.auvi_mode && !self.vis.settled) {
             return None;
         }
         let interval = self.vis_interval();
@@ -1670,7 +1768,7 @@ impl NiruampApp {
         }
         if !self.vis.settled && !self.reduce_motion {
             let mut step = self.vis.last_step + interval;
-            if self.vis.transport == VisTransport::Stream {
+            if self.vis.transport == VisTransport::Stream || self.vis.auvi_mode {
                 // Pushed frames wake the window themselves; easing frames are
                 // only needed once they stop (silence), not between them.
                 step = step.max(self.vis.last_frame + interval * 3 / 2);
@@ -1689,7 +1787,13 @@ impl NiruampApp {
         }
         let dt = (now - self.vis.last_step).as_secs_f32().clamp(0.001, 0.2);
         self.vis.last_step = now;
-        self.vis.settled = self.vis.displayed.step(&self.vis.target, dt);
+        let bars = self.vis.displayed.step(&self.vis.target, dt);
+        let meters = !self.vis.auvi_mode || {
+            let a = self.vis.meters[0].step(dt);
+            let b = self.vis.meters[1].step(dt);
+            a && b
+        };
+        self.vis.settled = bars && meters;
     }
 
     fn tick_geometry(&mut self, ctx: &Context) {
@@ -3204,6 +3308,7 @@ impl NiruampApp {
         self.handle_dropped_files(ctx);
         self.handle_keys(ctx);
         self.text_input_active = false;
+        self.take_auvi_frame();
         self.advance_visualization();
         if self.immersive {
             self.draw_immersive(ctx);

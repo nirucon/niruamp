@@ -18,6 +18,8 @@ image = { version = "0.25", default-features = false, features = ["png", "jpeg",
 base64 = "0.22"
 ksni = { version = "0.3.7", default-features = false, features = ["blocking", "async-io"] }
 libc = "0.2"
+# NIRUAUVI's frame client (no FFT, no libpulse): spectrum and stereo levels.
+niruauvi-core = { git = "https://github.com/nirucon/niruauvi", tag = "v0.1.0", default-features = false }
 
 [profile.release]
 opt-level = 3

@@ -105,6 +105,9 @@ pub struct Preferences {
     pub visualization_fps: u32,
     /// The equalizer (off and flat by default: nothing is loaded).
     pub eq: crate::eq::EqSettings,
+    /// Where the spectrum and the VU meters come from: `auto` (NIRUAUVI's
+    /// shared service when it is installed, else NPLAY's CAVA) or `nplay`.
+    pub visualization_source: String,
 }
 
 impl Default for Preferences {
@@ -128,6 +131,7 @@ impl Default for Preferences {
             pause_hidden_visualization: true,
             visualization_fps: 30,
             eq: crate::eq::EqSettings::default(),
+            visualization_source: "auto".into(),
         }
     }
 }
@@ -146,6 +150,9 @@ impl Preferences {
         };
         if prefs.theme.trim().is_empty() || prefs.theme.len() > 80 {
             prefs.theme = "auto".into();
+        }
+        if !matches!(prefs.visualization_source.as_str(), "auto" | "nplay") {
+            prefs.visualization_source = "auto".into();
         }
         if !VIS_FPS_CHOICES.contains(&prefs.visualization_fps) {
             prefs.visualization_fps = 30;

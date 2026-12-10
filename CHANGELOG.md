@@ -1,4 +1,4 @@
-# NIRUAMP 0.9.0 (unreleased)
+# NIRUAMP 0.9.0 (2026-12-10)
 
 - **Equalizer.** A new **EQ** tab (`E`): ten bands (31 Hz to 16 kHz, -12 to
   +12 dB), a preamp (-12 to +6 dB), presets (Flat, Bass boost, Treble boost,
@@ -15,6 +15,13 @@
   they were, and leaves no filter behind even when killed. Saved under
   `[eq]` in config.toml; `niruamp eq-apply` applies it from a script.
   How it works and its limits: docs/EQ.md.
+- **Stereo VU meters and the NIRUAUVI spectrum.** When `niruauvi` is
+  installed, the spectrum comes from NIRUAUVI's shared analysis service and
+  the Hi-Fi Deck's two VU meters show real left and right levels (VU
+  ballistics, 0 VU at -14 dBFS RMS, labels L and R) instead of the low and
+  high halves of CAVA's mono bars. Nothing wakes in silence. New setting
+  `visualization_source` (`auto`, the default, or `nplay` for NPLAY's CAVA
+  stream, which stays the fallback).
 - Tests: unit tests for the filter configuration, the band math, presets,
   flat and off, and stream matching; `tests/eq-null-sink.sh` checks routing,
   the measured spectrum, live changes and cleanup in a private PipeWire.

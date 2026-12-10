@@ -27,6 +27,10 @@ keep_playing = false
 # window is on another workspace, covered or minimized.
 show_visualization = true
 visualization_fps = 30
+# Where the spectrum and the deck's VU meters come from: "auto" uses
+# NIRUAUVI's shared service when niruauvi is installed (real left and right
+# levels on the meters), else NPLAY's CAVA; "nplay" always asks NPLAY.
+visualization_source = "auto"
 pause_hidden_visualization = true
 
 # A short welcome sound on the first start after login (not on later starts

@@ -6,6 +6,7 @@
     clippy::collapsible_match
 )]
 mod app;
+mod auvi;
 mod config;
 mod eq;
 mod gui;

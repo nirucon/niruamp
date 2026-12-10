@@ -135,6 +135,15 @@ wait_state 1 playing
 sleep 1.5
 playing=$(pct "$AMP" 4)
 echo "playing with the spectrum: ${playing} % CPU, $(awk '/VmRSS/ {print $2}' "/proc/$AMP/status") kB"
+if [ -n "${NIRUAMP_TEST_SHOT:-}" ]; then
+  xwd -root -silent | convert xwd:- "$NIRUAMP_TEST_SHOT" || true
+  # The other skins too (K cycles), then back to the first.
+  for n in 2 3; do
+    xdotool key --window "$W" k; sleep 1.2
+    xwd -root -silent | convert xwd:- "${NIRUAMP_TEST_SHOT%.png}-$n.png" || true
+  done
+  xdotool key --window "$W" k; sleep 0.4
+fi
 k space; wait_state 1 paused
 k space; wait_state 1 playing
 k n; wait_state 4 02_Song_2

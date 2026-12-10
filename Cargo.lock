@@ -625,11 +625,20 @@ dependencies = [
  "image",
  "ksni",
  "libc",
+ "niruauvi-core",
  "serde",
  "serde_json",
  "tiny-skia",
  "toml",
  "x11rb",
+]
+
+[[package]]
+name = "niruauvi-core"
+version = "0.1.0"
+source = "git+https://github.com/nirucon/niruauvi?tag=v0.1.0#7d2a5411291954f3062ab73c76a3a88a4f6e1329"
+dependencies = [
+ "libc",
 ]
 
 [[package]]

@@ -675,13 +675,22 @@ impl NiruampApp {
     fn vis_message(&self) -> Option<(&'static str, bool)> {
         if !self.prefs.show_visualization {
             Some(("VISUALIZER OFF · V", false))
-        } else if !self.capabilities.visualization {
+        } else if !self.capabilities.visualization && !self.vis.auvi_mode {
             Some(("CAVA NOT INSTALLED", false))
+        } else if self.vis.auvi_mode && self.vis.auvi.is_none() && self.playback.is_playing() {
+            Some(("NIRUAUVI UNAVAILABLE", true))
         } else if !self.vis.failed.is_empty() {
             Some(("VISUALIZER UNAVAILABLE", true))
         } else if self.vis.displayed.is_empty() {
             Some(if self.playback.is_playing() {
-                ("ACQUIRING CAVA", false)
+                (
+                    if self.vis.auvi_mode {
+                        "WAITING FOR SOUND"
+                    } else {
+                        "ACQUIRING CAVA"
+                    },
+                    false,
+                )
             } else {
                 ("PLAYBACK IS STOPPED", false)
             })
@@ -964,7 +973,8 @@ impl NiruampApp {
             skin::alpha(Color32::WHITE, 0.035),
         );
 
-        // VU meters: the low and high halves of the spectrum.
+        // VU meters: NIRUAUVI's left and right levels, else the low and high
+        // halves of the spectrum.
         let half = |lo: bool| -> f32 {
             if bars.is_empty() || message.is_some() {
                 return 0.0;
@@ -978,14 +988,24 @@ impl NiruampApp {
             let sq: f32 = slice.iter().map(|v| v * v).sum::<f32>() / slice.len().max(1) as f32;
             sq.sqrt()
         };
+        // With NIRUAUVI: real left and right levels (VU ballistics).
+        let stereo = self.vis.auvi_mode && message.is_none();
+        let level = |c: usize| crate::auvi::vu_position(self.vis.meters[c].level);
         if two_meters {
             let left = Rect::from_min_size(meters.min, vec2(vu_w, meters.height()));
             let right = Rect::from_min_size(
                 pos2(meters.right() - vu_w, meters.top()),
                 vec2(vu_w, meters.height()),
             );
-            skin::vu_meter(&painter, left, half(true), "LOW", &p);
-            skin::vu_meter(&painter, right, half(false), "HIGH", &p);
+            if stereo {
+                skin::vu_meter(&painter, left, level(0), "L", &p);
+                skin::vu_meter(&painter, right, level(1), "R", &p);
+            } else {
+                skin::vu_meter(&painter, left, half(true), "LOW", &p);
+                skin::vu_meter(&painter, right, half(false), "HIGH", &p);
+            }
+        } else if stereo {
+            skin::vu_meter(&painter, meters, level(0).max(level(1)), "L+R", &p);
         } else {
             let both = (half(true) + half(false)) * 0.5;
             skin::vu_meter(&painter, meters, both, "LEVEL", &p);
