@@ -175,6 +175,14 @@ if mode == "sinkof":
             break
     else:
         print("none")
+elif mode == "sinkofname":
+    want = sys.argv[2]
+    for i, p in nodes.items():
+        if p.get("media.class") == "Stream/Output/Audio" and want in (p.get("node.name"), p.get("application.name")):
+            print(",".join(sorted({name(b) for a, b in links if a == i})) or "-")
+            break
+    else:
+        print("none")
 elif mode == "node":
     print(sum(1 for p in nodes.values() if p.get("node.name") == sys.argv[2]))
 elif mode == "eqout":
@@ -301,6 +309,29 @@ if [ -n "$SPOT" ]; then
 else
   echo "     (niruspot not installed: skipped)"
 fi
+
+echo "== NPLAY 2.2.1 stream tag: a tagged stream outside NPLAY's process tree"
+# NPLAY tags its players with nplay.stream = true (PIPEWIRE_PROPS for the
+# native API, PULSE_PROP_nplay.stream for Pulse clients). Started from this
+# shell, so only the tag can identify them.
+env PIPEWIRE_PROPS='{ nplay.stream = true node.name = tagged_native }' \
+  pw-play "$RT/nplay.wav" >/dev/null 2>&1 &
+PIDS+=($!); TAGPID=$!
+if command -v pacat >/dev/null; then
+  env PULSE_PROP_nplay.stream=true PULSE_PROP_application.name=tagged_pulse \
+    pacat --file-format=wav "$RT/nplay.wav" >/dev/null 2>&1 &
+  PIDS+=($!); TAGPULSE=$!
+fi
+on_by_name() { [ "$(graph sinkofname "$1")" = "$2" ]; }
+waitfor 5 on_by_name tagged_native niruamp_eq && ok "tagged native stream -> niruamp_eq" || bad "tagged native stream on $(graph sinkofname tagged_native)"
+if [ -n "${TAGPULSE:-}" ]; then
+  waitfor 5 on_by_name tagged_pulse niruamp_eq && ok "tagged Pulse stream -> niruamp_eq" || bad "tagged Pulse stream on $(graph sinkofname tagged_pulse)"
+  kill "$TAGPULSE" 2>/dev/null || :
+else
+  echo "     (pacat missing: Pulse tag skipped)"
+fi
+kill "$TAGPID" 2>/dev/null || :
+waitfor 3 other_on eqtest_null && ok "untagged unrelated stream still on eqtest_null" || bad "unrelated stream on $(graph sinkof pw-cat)"
 
 echo "== flat again: streams back, filter gone"
 REPLY=$(set_eq true 0 0 0 0 0 0 0 0 0 0 0)

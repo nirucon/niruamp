@@ -391,11 +391,25 @@ pub fn stream_pid(node: &serde_json::Value, client: Option<&serde_json::Value>) 
         .or_else(|| client.and_then(|c| prop_u32(c, "pipewire.sec.pid")))
 }
 
+/// The property NPLAY 2.2.1+ puts on its players' streams.
+pub const STREAM_TAG: &str = "nplay.stream";
+
+/// `nplay.stream = true`: PipeWire's native API gives a JSON bool, Pulse
+/// clients (through pipewire-pulse) may give the string "true".
+fn has_tag(props: &serde_json::Value) -> bool {
+    match props.get(STREAM_TAG) {
+        Some(serde_json::Value::Bool(b)) => *b,
+        Some(serde_json::Value::String(s)) => s == "true" || s == "1",
+        _ => false,
+    }
+}
+
 /// Is this node one of NPLAY's playback streams? `node` and `client` are
 /// the `info.props` objects from `pw-dump`; `ancestry` gives the process
-/// names above a pid. NPLAY starts mpv and NIRUSPOT as its own children,
-/// and NIRUSPOT names its stream "NPLAY · Spotify". Other applications,
-/// including a standalone mpv, are left alone.
+/// names above a pid. NPLAY 2.2.1+ tags its streams `nplay.stream = true`
+/// (checked first); older NPLAY is recognised by the stream name ("NPLAY",
+/// "NPLAY · Spotify") or by `nplay` among the player's ancestors. Other
+/// applications, including a standalone mpv, are left alone.
 pub fn is_nplay_stream(
     node: &serde_json::Value,
     client: Option<&serde_json::Value>,
@@ -409,12 +423,17 @@ pub fn is_nplay_stream(
     {
         return false;
     }
+    // NPLAY 2.2.1+ tags every stream it starts (mpv, NIRUSPOT, librespot).
+    if has_tag(node) || client.is_some_and(has_tag) {
+        return true;
+    }
     let app = prop_str(node, "application.name")
         .or_else(|| client.and_then(|c| prop_str(c, "application.name")))
         .unwrap_or("");
     if app.starts_with("NPLAY") {
         return true;
     }
+    // Older NPLAY: mpv or the Spotify engine with `nplay` among its ancestors.
     let binary = prop_str(node, "application.process.binary")
         .or_else(|| client.and_then(|c| prop_str(c, "application.process.binary")))
         .unwrap_or("");
@@ -892,6 +911,21 @@ mod tests {
         let own = json!({"media.class": "Stream/Output/Audio", "node.name": "niruamp_eq.output",
             "application.name": "NPLAY"});
         assert!(!is_nplay_stream(&own, None, tree));
+        // NPLAY 2.2.1+: the tag alone identifies the stream, whatever the
+        // process tree (bool from the native API, string from Pulse).
+        let tagged = json!({"media.class": "Stream/Output/Audio", "node.name": "NPLAY",
+            "application.name": "NPLAY", "nplay.stream": true});
+        assert!(is_nplay_stream(&tagged, None, |_| vec![]));
+        let tagged_pulse = json!({"media.class": "Stream/Output/Audio",
+            "application.name": "x", "application.process.binary": "x"});
+        let pulse_client = json!({"nplay.stream": "true"});
+        assert!(is_nplay_stream(&tagged_pulse, Some(&pulse_client), |_| vec![]));
+        let false_tag = json!({"media.class": "Stream/Output/Audio", "application.name": "mpv",
+            "nplay.stream": false});
+        assert!(!is_nplay_stream(&false_tag, None, |_| vec![]));
+        // A tagged recording stream is still not a playback stream.
+        let rec_tag = json!({"media.class": "Stream/Input/Audio", "nplay.stream": true});
+        assert!(!is_nplay_stream(&rec_tag, None, |_| vec![]));
     }
 
     #[test]

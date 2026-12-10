@@ -54,6 +54,15 @@ other applications --------------------------------------> default sink
 4. **Finding NPLAY's streams.** The helper runs `pw-dump --monitor` and
    reads its output with a blocking read: it is woken only when the graph
    changes. A playback stream (`Stream/Output/Audio`) is NPLAY's when
+   - it carries the property `nplay.stream = true` (on the node or its
+     client). NPLAY 2.2.1 and newer tags every player it starts: mpv,
+     NIRUSPOT and librespot get `PIPEWIRE_PROPS='{ nplay.stream = true }'`
+     (PipeWire's native API, merged into a value the user set) and
+     `PULSE_PROP_nplay.stream=true` (Pulse clients) in their environment,
+     and mpv names its stream `NPLAY` (`--audio-client-name`). This is the
+     reliable way: no `/proc` lookups, and it works whatever process starts
+     the player. For older NPLAY releases the helper falls back to the next
+     two rules:
    - its `application.name` starts with `NPLAY` (NIRUSPOT and librespot
      started by NPLAY name their stream "NPLAY · Spotify"), or
    - its process (`application.process.id` of the node or of its client,
@@ -132,10 +141,10 @@ and nothing else happens. The helper's log is
 
 ## What a later NPLAY or NIRUSPOT release could do better
 
-- **Mark the streams.** If NPLAY started mpv with a stream property (for
-  example `PIPEWIRE_PROPS='{ nplay.stream = true }'` in mpv's environment)
-  and NIRUSPOT with the matching `PULSE_PROP_nplay.stream=true`, NIRUAMP could
-  match NPLAY's streams by that property alone, without reading `/proc`.
+- **Mark the streams.** Done in NPLAY 2.2.1 and NIRUAMP 0.9.1 (see "Finding
+  NPLAY's streams" above). `tests/eq-null-sink.sh` checks that a tagged
+  native stream and a tagged Pulse stream started outside NPLAY's process
+  tree are routed through the EQ, and that an untagged one is not.
 - **Play into the EQ directly.** NPLAY could start mpv with
   `--audio-device=pipewire/niruamp_eq` (and NIRUSPOT with
   `--device niruamp_eq`) while the EQ is on. Then no metadata is needed,

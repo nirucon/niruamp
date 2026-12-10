@@ -1,3 +1,13 @@
+# NIRUAMP 0.9.1 (2026-12-10)
+
+- **EQ finds NPLAY's music by its tag.** NPLAY 2.2.1 marks every stream it
+  plays (mpv, NIRUSPOT, librespot) with `nplay.stream = true`; the EQ helper
+  now matches on that first, so NPLAY's streams are recognised whatever
+  process started the player and without reading `/proc`. Older NPLAY
+  releases are still recognised as before. The EQ stays off and flat by
+  default and costs nothing then. `tests/eq-null-sink.sh` covers tagged
+  native and Pulse streams.
+
 # NIRUAMP 0.9.0 (2026-12-10)
 
 - **Equalizer.** A new **EQ** tab (`E`): ten bands (31 Hz to 16 kHz, -12 to
