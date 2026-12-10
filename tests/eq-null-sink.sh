@@ -317,7 +317,13 @@ echo "== NPLAY 2.2.1 stream tag: a tagged stream outside NPLAY's process tree"
 env PIPEWIRE_PROPS='{ nplay.stream = true node.name = tagged_native }' \
   pw-play "$RT/nplay.wav" >/dev/null 2>&1 &
 PIDS+=($!); TAGPID=$!
-if command -v pacat >/dev/null; then
+# The Pulse client: mpv through pipewire-pulse as NPLAY starts it (tag in
+# the environment), else pacat.
+if command -v mpv >/dev/null; then
+  env PULSE_PROP_nplay.stream=true mpv --no-video --really-quiet --no-config --ao=pulse \
+    --audio-client-name=tagged_pulse --loop-file=inf "$RT/nplay.wav" >/dev/null 2>&1 &
+  PIDS+=($!); TAGPULSE=$!
+elif command -v pacat >/dev/null; then
   env PULSE_PROP_nplay.stream=true PULSE_PROP_application.name=tagged_pulse \
     pacat --file-format=wav "$RT/nplay.wav" >/dev/null 2>&1 &
   PIDS+=($!); TAGPULSE=$!
@@ -328,7 +334,7 @@ if [ -n "${TAGPULSE:-}" ]; then
   waitfor 5 on_by_name tagged_pulse niruamp_eq && ok "tagged Pulse stream -> niruamp_eq" || bad "tagged Pulse stream on $(graph sinkofname tagged_pulse)"
   kill "$TAGPULSE" 2>/dev/null || :
 else
-  echo "     (pacat missing: Pulse tag skipped)"
+  echo "     (mpv and pacat missing: Pulse tag skipped)"
 fi
 kill "$TAGPID" 2>/dev/null || :
 waitfor 3 other_on eqtest_null && ok "untagged unrelated stream still on eqtest_null" || bad "unrelated stream on $(graph sinkof pw-cat)"

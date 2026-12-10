@@ -919,7 +919,11 @@ mod tests {
         let tagged_pulse = json!({"media.class": "Stream/Output/Audio",
             "application.name": "x", "application.process.binary": "x"});
         let pulse_client = json!({"nplay.stream": "true"});
-        assert!(is_nplay_stream(&tagged_pulse, Some(&pulse_client), |_| vec![]));
+        assert!(is_nplay_stream(
+            &tagged_pulse,
+            Some(&pulse_client),
+            |_| vec![]
+        ));
         let false_tag = json!({"media.class": "Stream/Output/Audio", "application.name": "mpv",
             "nplay.stream": false});
         assert!(!is_nplay_stream(&false_tag, None, |_| vec![]));
