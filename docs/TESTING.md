@@ -9,6 +9,9 @@ cargo clippy --all-targets -- -D warnings
 cargo test
 cargo build --release --locked
 
+# The equalizer in a private PipeWire + WirePlumber (null sink, no devices)
+tests/eq-null-sink.sh target/release/niruamp
+
 # Backend (NPLAY repository)
 python3 -m compileall -q nplay
 python3 -m unittest discover -s tests -v

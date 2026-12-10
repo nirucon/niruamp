@@ -1,3 +1,24 @@
+# NIRUAMP 0.9.0 (unreleased)
+
+- **Equalizer.** A new **EQ** tab (`E`): ten bands (31 Hz to 16 kHz, -12 to
+  +12 dB), a preamp (-12 to +6 dB), presets (Flat, Bass boost, Treble boost,
+  Vocal, Loudness, Rock, Electronic, Classical), AUTO GAIN against clipping,
+  FLAT, an on/off switch and the live response curve, in the classic EQ
+  window style with vertical sliders, keys and mouse. It works for
+  everything NPLAY plays (local, Navidrome, radio, YouTube, and Spotify
+  through NIRUSPOT) without any change to NPLAY: a helper, `niruamp
+  eq-host`, runs a PipeWire filter-chain sink ("NIRUAMP EQ", output on the
+  default device) and points only NPLAY's streams at it through
+  WirePlumber's metadata. Gains change live with no restart and no dropout.
+  Off or flat loads nothing and routes nothing. The helper outlives the
+  window, stops when the EQ goes flat or off, puts the streams back where
+  they were, and leaves no filter behind even when killed. Saved under
+  `[eq]` in config.toml; `niruamp eq-apply` applies it from a script.
+  How it works and its limits: docs/EQ.md.
+- Tests: unit tests for the filter configuration, the band math, presets,
+  flat and off, and stream matching; `tests/eq-null-sink.sh` checks routing,
+  the measured spectrum, live changes and cleanup in a private PipeWire.
+
 # NIRUAMP 0.8.1
 
 - Spotify local playback goes through NPLAY's new engine NIRUSPOT (NPLAY

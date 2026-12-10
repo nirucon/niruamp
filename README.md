@@ -74,6 +74,11 @@ about 15 ms, and no CPU at all while nothing changes.
 - Session handoff (NIRUX `nirux handoff HOST`, NIRULINK): the song comes
   over at the same second with its queue and volume, and the music on the
   other machine pauses. Needs NPLAY 2.1.
+- A 10-band graphic equalizer with a preamp and presets (the **EQ** tab,
+  `E`), for everything NPLAY plays: local files, Navidrome, radio, YouTube
+  and Spotify through NIRUSPOT. It runs as a PipeWire filter that only
+  NPLAY's streams pass through, keeps working after the window closes, and
+  costs nothing while it is off or flat. See [Equalizer](#equalizer).
 
 ## Requirements
 
@@ -85,7 +90,8 @@ about 15 ms, and no CPU at all while nothing changes.
   AUTHORIZE LOCAL**.
 - The prebuilt binary is static (musl): no glibc version, GL, EGL or
   xkbcommon libraries are needed. Building from source needs Rust 1.85+.
-- Optional: `cava` (visualization), `yt-dlp`, Navidrome
+- Optional: PipeWire 1.0+ with its filter-chain module and WirePlumber 0.5
+  (the equalizer), `cava` (visualization), `yt-dlp`, Navidrome
   credentials, Spotify Premium, a StatusNotifierItem tray host. Local
   Spotify playback uses NPLAY's engine NIRUSPOT (NPLAY 2.1.1+; NIRUX and
   NPLAY's installer install it), or a distribution `librespot`.
@@ -142,6 +148,7 @@ niruamp                  # start, or activate the running window
 niruamp --class NAME     # another WM_CLASS (default: niruamp)
 niruamp --version
 niruamp --help
+niruamp eq-apply         # apply the equalizer saved in config.toml
 ```
 
 NIRUAMP connects to `$XDG_RUNTIME_DIR/nplay/control.sock` and starts the
@@ -164,6 +171,7 @@ nplay --serve --service-socket /path/to/socket --idle-exit 25
 | `+` / `-` / `M` | Volume / mute |
 | `R` / `H` | Repeat / shuffle |
 | `V` | Visualization on / off |
+| `E` | Equalizer panel (again: back to the playlist) |
 | `K` | Next skin (Classic, Phosphor, Hi-Fi Deck) |
 | `/` or `Ctrl+F` | Search |
 | `B` | Browse |
@@ -177,10 +185,44 @@ nplay --serve --service-socket /path/to/socket --idle-exit 25
 | `Delete` | Remove the selected queue item |
 | `Esc` | Back / leave a text field |
 
+In the EQ panel, `Left` / `Right` pick a slider (preamp or band), `Up` /
+`Down` change it by 1 dB (`PageUp` / `PageDown` by 3 dB), `Delete` sets it to
+0 dB, `Shift+Delete` sets everything flat and `O` switches the EQ on or off.
+Drag a slider, scroll on it, or double-click it to reset it.
+
 Shortcuts never steal typing from text fields. Right-click a track for queue,
 playlist, favorite and detail actions. Drag local media onto the window to
 play it; extra files are queued. Minimize hides to the tray when a tray host
 exists; left-click the tray icon to restore.
+
+## Equalizer
+
+The **EQ** tab (`E`) has ten bands at 31, 62, 125, 250, 500 Hz, 1, 2, 4, 8
+and 16 kHz (peaking filters, Q 1.4, -12 to +12 dB), a preamp (-12 to +6 dB),
+presets (Flat, Bass boost, Treble boost, Vocal, Loudness, Rock, Electronic,
+Classical), **AUTO GAIN** (lowers the preamp so the strongest boost stays
+under 0 dB and cannot clip), **FLAT** and an on/off switch. The curve above
+the sliders is the real response of the filters.
+
+How it works, in short: NPLAY has no equalizer, so NIRUAMP equalizes in
+PipeWire. While the EQ is on and not flat, a small helper (`niruamp
+eq-host`, started by NIRUAMP) runs a PipeWire filter-chain sink called
+**NIRUAMP EQ** whose output follows your default output device, and points
+NPLAY's playback streams (its mpv players and NIRUSPOT) at it. Other
+applications are never moved. Gains change live, without dropouts. When the
+EQ is switched off or set flat, the streams go back to where they were and
+the filter stops: nothing is loaded and the audio path is bit for bit the
+one without NIRUAMP. The helper keeps running when the window closes, so the
+EQ stays on while NPLAY plays; NIRUAMP applies the saved EQ again when it
+starts (for example after a login).
+
+It needs PipeWire with the filter-chain module (part of PipeWire) and
+WirePlumber 0.5. Without them the EQ panel says what is missing and nothing
+else happens. Limits: only NPLAY's own players are equalized (the Spotify
+desktop app or a browser are not), and while the EQ runs NPLAY's music goes
+to the default output device, even if you had sent NPLAY to another device
+(that choice comes back when the EQ is switched off). Details, tests and
+measurements: [docs/EQ.md](docs/EQ.md).
 
 ## Configuration
 
@@ -188,7 +230,8 @@ Settings are changed in the app (`4` or the settings tab) and saved to
 `~/.config/niruamp/config.toml`: theme, skin, scale, always-on-top, keep
 playing, visualization on/off and frame rate, pausing the hidden
 visualization, the welcome sound and its level, tray, reduced motion,
-remaining time, and the `nplay_bin` to start (the NPLAY executable, default
+remaining time, the equalizer (`[eq]`: `enabled`, `preamp`, `bands`,
+`preset`), and the `nplay_bin` to start (the NPLAY executable, default
 `nplay`). [config.example.toml](config.example.toml) lists every key with
 its default.
 
@@ -231,6 +274,8 @@ Environment variables:
 | `~/.config/niruamp/config.toml` | Preferences |
 | `~/.local/state/niruamp/window.toml` | Window geometry and state |
 | `$XDG_RUNTIME_DIR/niruamp/welcome-played` | The welcome sound has played in this login |
+| `$XDG_RUNTIME_DIR/niruamp/eq.sock`, `eq.lock`, `eq-filter.conf` | The equalizer helper's socket, lock and filter configuration |
+| `~/.local/state/niruamp/eq-host.log` | The equalizer helper's log |
 | `$XDG_RUNTIME_DIR/nplay/control.sock` | NPLAY control service socket |
 
 Navidrome and Spotify credentials stay in NPLAY's `0600` secrets file; NIRUAMP
@@ -242,6 +287,9 @@ never reads or displays them.
   NIRUX, `nirux extras install niruamp` does it for you.
 - **No spectrum.** Install `cava`. Visualization depends on what CAVA can
   capture from your audio setup; live radio and YouTube depend on that too.
+- **"EQ unavailable".** The message names the cause: PipeWire tools or the
+  filter-chain module missing, or WirePlumber not running. The helper's log
+  is `~/.local/state/niruamp/eq-host.log`.
 - **No tray icon.** Tray support needs a StatusNotifierItem host; without one,
   minimize gives a normal minimized window.
 - **Position or always-on-top is not kept on a Wayland desktop.** NIRUAMP
@@ -251,8 +299,9 @@ never reads or displays them.
 
 Known limits:
 
-- No equalizer (NPLAY has no EQ DSP for mpv, and Spotify does not go through
-  mpv), and no `.wsz` skins: the three built-in skins are drawn in code.
+- The equalizer covers NPLAY's players only (mpv and NIRUSPOT), not the
+  Spotify desktop app or other programs. No `.wsz` skins: the three built-in
+  skins are drawn in code.
 - CAVA's output is mono, so the Hi-Fi Deck's two VU meters show the low and
   high halves of the spectrum, not left and right.
 - Live radio cannot seek; some source-specific operations are backend limits

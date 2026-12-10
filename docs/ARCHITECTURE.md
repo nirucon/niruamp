@@ -44,6 +44,9 @@ NIRUAMP can attach to the same service. NPLAY remains fully standalone.
 | `views/browser.rs` | Async search, source sections, landing and result lists |
 | `views/settings.rs` | Appearance/playback/source/library/system settings, about |
 | `views/common.rs` | Original bevel/inset primitives, vector icons, 7-segment digits, marquee, slider |
+| `eq/mod.rs` | Equalizer settings, presets, biquad response, filter-chain config, NPLAY stream matching, the window's client of the helper |
+| `eq/host.rs` | `niruamp eq-host`: the detached helper that runs the PipeWire filter-chain and routes NPLAY's streams ([EQ.md](EQ.md)) |
+| `views/eq.rs` | The EQ panel: sliders, curve, presets, keys |
 
 ## State synchronisation
 
@@ -201,9 +204,11 @@ rects that changed, so an idle or paused deck draws nothing.
 
 ## Deliberate tradeoffs
 
-- No fake equalizer and no `.wsz` skins: both would displace real functionality
-  or theme integration. The built-in skins are original and theme-coloured.
-- Spotify remains a Connect transport; EQ/ReplayGain/seek semantics are those
+- No `.wsz` skins: they would displace theme integration. The built-in skins
+  are original and theme-coloured.
+- The equalizer is real DSP in PipeWire, not in NPLAY (which has none): a
+  filter-chain that only NPLAY's streams are routed through while it is on
+  and not flat ([EQ.md](EQ.md)). ReplayGain and seek semantics are those
   NPLAY supports. Disabled states are exposed instead of pretending.
 - Local playlists/favorites/ratings reuse NPLAY's SQLite store so terminal and
   GUI remain consistent.
