@@ -103,6 +103,8 @@ pub struct Preferences {
     pub pause_hidden_visualization: bool,
     /// Spectrum frame rate: 30, 20 or 15.
     pub visualization_fps: u32,
+    /// The equalizer (off and flat by default: nothing is loaded).
+    pub eq: crate::eq::EqSettings,
 }
 
 impl Default for Preferences {
@@ -125,6 +127,7 @@ impl Default for Preferences {
             nplay_bin: "nplay".into(),
             pause_hidden_visualization: true,
             visualization_fps: 30,
+            eq: crate::eq::EqSettings::default(),
         }
     }
 }
@@ -148,13 +151,14 @@ impl Preferences {
             prefs.visualization_fps = 30;
         }
         prefs.startup_sound_volume = prefs.startup_sound_volume.clamp(1, 100);
+        prefs.eq.sanitize();
         prefs.skin = crate::skin::Skin::from_key(&prefs.skin).key().to_string();
         if prefs.nplay_bin.trim().is_empty() {
             prefs.nplay_bin = "nplay".into();
         }
         if !matches!(
             prefs.active_tab.as_str(),
-            "playlist" | "queue" | "browse" | "settings" | "about"
+            "playlist" | "queue" | "browse" | "eq" | "settings" | "about"
         ) {
             prefs.active_tab = "playlist".into();
         }

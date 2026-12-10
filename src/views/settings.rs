@@ -788,7 +788,7 @@ impl NiruampApp {
                 "NPLAY owns playback, queue, providers, library, statistics and MPRIS.",
                 "A versioned JSON-RPC service over a private Unix socket connects both UIs.",
                 "Three original skins (Classic, Phosphor, Hi-Fi Deck) in the theme's colours; no .wsz skins.",
-                "Equalizer is intentionally absent: NPLAY exposes no functional EQ DSP.",
+                "Equalizer: a PipeWire filter-chain that only NPLAY's streams pass through; off or flat loads nothing.",
                 "Visualization uses NPLAY's CAVA path, levelled for display, and shows nothing synthetic when unavailable.",
             ];
             for line in lines {
@@ -812,6 +812,7 @@ impl NiruampApp {
                 ("/ or Ctrl+F", "Search"),
                 ("B", "Browse"),
                 ("V", "Visualizer on / off"),
+                ("E", "Equalizer panel (O on / off, ↑/↓ gain)"),
                 ("K", "Next skin"),
                 ("W / T", "Windowshade / always on top"),
                 ("F11", "Fullscreen visual"),

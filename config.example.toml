@@ -43,10 +43,21 @@ tray_enabled = true
 # Show the remaining instead of the elapsed time in the LED clock.
 remaining_time = false
 
-# The panel shown at start: playlist, queue, browse, settings or about.
+# The panel shown at start: playlist, queue, browse, eq, settings or about.
 active_tab = "playlist"
 playlist_visible = true
 window_shade = false
 
 # The NPLAY executable NIRUAMP starts when no service is running.
 nplay_bin = "nplay"
+
+# The equalizer (the EQ tab, key E). Off and flat by default: then nothing is
+# loaded and NPLAY's audio is untouched. When on and not flat, NIRUAMP runs a
+# PipeWire filter-chain that NPLAY's streams pass through. Gains in dB:
+# preamp -12 to +6, bands -12 to +12 at 31, 62, 125, 250, 500, 1k, 2k, 4k,
+# 8k and 16k Hz.
+[eq]
+enabled = false
+preamp = 0.0
+bands = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+preset = "flat"

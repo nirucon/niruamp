@@ -25,6 +25,7 @@ pub(crate) enum Tab {
     Playlist,
     Queue,
     Browse,
+    Eq,
     Settings,
     About,
 }
@@ -35,6 +36,7 @@ impl Tab {
             Tab::Playlist => "playlist",
             Tab::Queue => "queue",
             Tab::Browse => "browse",
+            Tab::Eq => "eq",
             Tab::Settings => "settings",
             Tab::About => "about",
         }
@@ -43,6 +45,7 @@ impl Tab {
         match s {
             "queue" => Tab::Queue,
             "browse" => Tab::Browse,
+            "eq" => Tab::Eq,
             "settings" => Tab::Settings,
             "about" => Tab::About,
             _ => Tab::Playlist,
@@ -433,6 +436,8 @@ pub struct NiruampApp {
     /// The compositor may have moved the window since its position was read.
     pub(crate) hypr_geometry_dirty: bool,
     pub(crate) hypr_geometry_read: Instant,
+    /// The equalizer panel and its helper client.
+    pub(crate) eq: crate::views::eq::EqPanel,
 }
 
 impl NiruampApp {
@@ -495,6 +500,7 @@ impl NiruampApp {
                 (None, rx)
             }
         };
+        let eq = crate::views::eq::EqPanel::new(wake.clone(), &prefs.eq);
         let mut app = Self {
             prefs,
             prefs_shared,
@@ -570,6 +576,7 @@ impl NiruampApp {
             hypr_lua: false,
             hypr_geometry_dirty: false,
             hypr_geometry_read: Instant::now(),
+            eq,
         };
         if let Some(h) = crate::hyprland::Hyprland::detect() {
             app.hypr_lua = h.speaks_lua();
@@ -2554,6 +2561,9 @@ impl NiruampApp {
         if typing {
             return;
         }
+        if self.tab == Tab::Eq && self.eq_keys(ctx) {
+            return;
+        }
         if (ctrl && ctx.input(|i| i.key_pressed(Key::F)))
             || ctx.input(|i| i.key_pressed(Key::Slash))
         {
@@ -2611,6 +2621,14 @@ impl NiruampApp {
         }
         if ctx.input(|i| i.key_pressed(Key::Num5)) {
             self.show_tab(Tab::About, ctx);
+        }
+        if ctx.input(|i| i.key_pressed(Key::E)) {
+            let tab = if self.tab == Tab::Eq {
+                Tab::Playlist
+            } else {
+                Tab::Eq
+            };
+            self.show_tab(tab, ctx);
         }
         if ctx.input(|i| i.key_pressed(Key::W)) {
             self.toggle_shade(ctx);

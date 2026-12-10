@@ -7,6 +7,7 @@
 )]
 mod app;
 mod config;
+mod eq;
 mod gui;
 mod handoff;
 mod hyprland;
@@ -34,6 +35,8 @@ use crate::platform::InstanceKind;
 const HELP: &str = "NIRUAMP: Winamp-inspired frontend for NPLAY
 
 Usage: niruamp [--version] [--help] [--class NAME]
+       niruamp eq-apply      apply the equalizer saved in config.toml
+       niruamp eq-host       the equalizer helper (started by NIRUAMP)
 
   --class NAME          WM_CLASS instance and class (default: niruamp)
 
@@ -50,6 +53,14 @@ It remains fully usable standalone.";
 
 fn main() {
     let started = std::time::Instant::now();
+    // The EQ helper (started by the window, outlives it): no display, no
+    // NPLAY connection.
+    if std::env::args().nth(1).as_deref() == Some("eq-host") {
+        std::process::exit(eq::host::run());
+    }
+    if std::env::args().nth(1).as_deref() == Some("eq-apply") {
+        std::process::exit(eq::apply_cli());
+    }
     // A handoff from another machine (`nirux handoff`): taken before any
     // thread exists, since it changes the environment.
     let handed = nirulink_contract::take_restore(handoff::APP);

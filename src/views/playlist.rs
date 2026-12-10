@@ -299,6 +299,7 @@ impl NiruampApp {
             Tab::Playlist => self.playlist_body(&mut child, ctx, false),
             Tab::Queue => self.playlist_body(&mut child, ctx, true),
             Tab::Browse => self.browser_ui(&mut child, ctx),
+            Tab::Eq => self.eq_ui(&mut child, ctx),
             Tab::Settings => self.settings_ui(&mut child, ctx),
             Tab::About => self.about_ui(&mut child, ctx),
         }
@@ -340,6 +341,7 @@ impl NiruampApp {
             (Tab::Playlist, "PLAYLIST"),
             (Tab::Queue, "QUEUE"),
             (Tab::Browse, "BROWSE"),
+            (Tab::Eq, "EQ"),
             (Tab::Settings, "SETTINGS"),
             (Tab::About, "ABOUT"),
         ];
