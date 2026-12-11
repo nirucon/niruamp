@@ -70,8 +70,15 @@ pub fn instance_socket() -> PathBuf {
     runtime_home().join("niruamp").join("instance.sock")
 }
 
-/// Spectrum frame rates offered in Settings.
-pub const VIS_FPS_CHOICES: [u32; 3] = [30, 20, 15];
+/// Spectrum frame rates offered in Settings (60 only moves NIRUAUVI's
+/// spectrum more finely; NPLAY's CAVA path stays at 30 at most).
+pub const VIS_FPS_CHOICES: [u32; 4] = [60, 30, 20, 15];
+
+/// The spectrum's motion (`visualization_smoothing`): calm (the default),
+/// balanced or direct, as the lock screen's `spectrum_smoothing`.
+pub fn smoothing(s: &str) -> niruauvi_core::glide::Smoothing {
+    niruauvi_core::glide::Smoothing::parse(s).unwrap_or_default()
+}
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
@@ -101,8 +108,10 @@ pub struct Preferences {
     /// Stop the spectrum (and NPLAY's CAVA) while the window is on another
     /// workspace, hidden or fully covered. Minimized/tray always pause.
     pub pause_hidden_visualization: bool,
-    /// Spectrum frame rate: 30, 20 or 15.
+    /// Spectrum frame rate: 60, 30, 20 or 15.
     pub visualization_fps: u32,
+    /// How NIRUAUVI's spectrum moves: `calm`, `balanced` or `direct`.
+    pub visualization_smoothing: String,
     /// The equalizer (off and flat by default: nothing is loaded).
     pub eq: crate::eq::EqSettings,
     /// Where the spectrum and the VU meters come from: `auto` (NIRUAUVI's
@@ -130,6 +139,7 @@ impl Default for Preferences {
             nplay_bin: "nplay".into(),
             pause_hidden_visualization: true,
             visualization_fps: 30,
+            visualization_smoothing: "calm".into(),
             eq: crate::eq::EqSettings::default(),
             visualization_source: "auto".into(),
         }
@@ -157,6 +167,9 @@ impl Preferences {
         if !VIS_FPS_CHOICES.contains(&prefs.visualization_fps) {
             prefs.visualization_fps = 30;
         }
+        prefs.visualization_smoothing = smoothing(&prefs.visualization_smoothing)
+            .as_str()
+            .to_string();
         prefs.startup_sound_volume = prefs.startup_sound_volume.clamp(1, 100);
         prefs.eq.sanitize();
         prefs.skin = crate::skin::Skin::from_key(&prefs.skin).key().to_string();

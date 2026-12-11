@@ -7,6 +7,7 @@
 )]
 mod app;
 mod auvi;
+mod clock;
 mod config;
 mod eq;
 mod gui;
@@ -24,6 +25,7 @@ mod skin;
 mod sound;
 mod spectrum;
 mod theme;
+mod trace;
 mod tray;
 mod views;
 mod visibility;

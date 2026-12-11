@@ -7,35 +7,46 @@
 //! carries real left and right RMS and peak levels for the meters. Without
 //! NIRUAUVI the NPLAY path stays as it was.
 //!
-//! A reader thread blocks on the socket and wakes the window per frame; in
-//! silence the service sends nothing, so nothing wakes.
+//! A reader thread blocks on the socket and keeps every frame on its capture
+//! time (NIRUAUVI's `History`); the window paints on an even clock, one
+//! presentation delay behind the newest sound, and moves the bars through
+//! NIRUAUVI's `Glide`: the motion of the lock screen. The reader wakes the
+//! window only when sound starts after a pause; in silence the service sends
+//! nothing, so nothing wakes.
 
 use crate::shell::Wake;
+use niruauvi_core::glide::History;
 use niruauvi_core::{Client, Hello};
 use std::os::fd::RawFd;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
-/// The newest frame, reduced to what NIRUAMP draws.
-#[derive(Clone, Debug, Default)]
-pub struct Latest {
-    pub seq: u64,
-    /// Display heights 0..1 (the louder of left and right per band).
-    pub bars: Vec<f32>,
-    pub rms: [f32; 2],
+/// A frame that follows the previous one within this time continues the
+/// running picture (the window paints on its own clock); after a longer gap
+/// (silence, a new connection) it wakes the window to start that clock.
+const CONTINUOUS: Duration = Duration::from_millis(120);
+
+/// The frames on the audio's time line: per frame the bar heights (the
+/// louder of left and right per band), then the left and right RMS.
+#[derive(Default)]
+pub struct Shared {
+    pub history: History,
+    /// Peak levels of the newest frame (the VU meters' peak lamps).
     pub peak: [f32; 2],
     pub silent: bool,
+    last_arrival: Option<Instant>,
 }
 
 pub struct Feed {
-    latest: Arc<Mutex<Latest>>,
+    shared: Arc<Mutex<Shared>>,
     stop: Arc<AtomicBool>,
     ended: Arc<AtomicBool>,
     fd: RawFd,
     thread: Option<JoinHandle<()>>,
     pub fps: u32,
+    pub bands: usize,
 }
 
 /// NIRUAUVI can be used: the service runs or its program is installed.
@@ -43,7 +54,20 @@ pub fn available() -> bool {
     niruauvi_core::client::available()
 }
 
+fn monotonic_ns() -> u64 {
+    let mut ts = libc::timespec {
+        tv_sec: 0,
+        tv_nsec: 0,
+    };
+    // SAFETY: a valid timespec.
+    unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut ts) };
+    ts.tv_sec as u64 * 1_000_000_000 + ts.tv_nsec as u64
+}
+
 impl Feed {
+    /// Connect with `bars` bands at `fps` frames a second. The reader keeps
+    /// every frame on its capture time; the window samples that history on
+    /// its own even clock (see `app.rs`, `advance_visualization`).
     pub fn start(bars: u16, fps: u32, wake: Wake) -> Option<Feed> {
         let hello = Hello {
             bands: bars,
@@ -53,34 +77,76 @@ impl Feed {
         };
         let mut client = Client::connect(&hello).ok()?;
         let fd = client.fd();
-        let latest = Arc::new(Mutex::new(Latest::default()));
+        let shared = Arc::new(Mutex::new(Shared::default()));
         let stop = Arc::new(AtomicBool::new(false));
         let ended = Arc::new(AtomicBool::new(false));
-        let (l, st, en) = (latest.clone(), stop.clone(), ended.clone());
+        let (sh, st, en) = (shared.clone(), stop.clone(), ended.clone());
+        let n = bars as usize;
         let thread = std::thread::Builder::new()
             .name("niruamp-auvi".into())
             .spawn(move || {
-                while !st.load(Ordering::Relaxed) {
-                    match client.wait(Duration::from_secs(3600)) {
-                        Ok(Some(f)) => {
-                            if let Ok(mut g) = l.lock() {
-                                g.seq += 1;
-                                g.silent = f.silent;
-                                let left = f.channel(0);
-                                let right = if f.channels > 1 { f.channel(1) } else { left };
-                                g.bars.clear();
-                                g.bars
-                                    .extend(left.iter().zip(right).map(|(a, b)| a.max(*b)));
-                                for c in 0..2 {
-                                    let k = c.min(f.channels.saturating_sub(1));
-                                    g.rms[c] = f.rms.get(k).copied().unwrap_or(0.0);
-                                    g.peak[c] = f.peak.get(k).copied().unwrap_or(0.0);
-                                }
-                            }
-                            wake();
+                let mut heights: Vec<f32> = Vec::with_capacity(n + 2);
+                'read: while !st.load(Ordering::Relaxed) {
+                    let mut p = libc::pollfd {
+                        fd,
+                        events: libc::POLLIN,
+                        revents: 0,
+                    };
+                    // SAFETY: one valid pollfd (the socket this thread owns).
+                    if unsafe { libc::poll(&mut p, 1, -1) } < 0 {
+                        if std::io::Error::last_os_error().kind() == std::io::ErrorKind::Interrupted
+                        {
+                            continue;
                         }
-                        Ok(None) => {}
-                        Err(_) => break,
+                        break;
+                    }
+                    // Every queued frame, oldest first, each on its own time.
+                    let mut gap = false;
+                    loop {
+                        let f = match client.try_next() {
+                            Ok(Some(f)) => f,
+                            Ok(None) => break,
+                            Err(_) => break 'read,
+                        };
+                        let now = Instant::now();
+                        let captured = if f.silent { 0 } else { f.captured_ns };
+                        // How long after its newest sample the frame came.
+                        let lag = (captured > 0)
+                            .then(|| monotonic_ns().saturating_sub(captured))
+                            .filter(|ns| *ns < 200_000_000)
+                            .map(Duration::from_nanos);
+                        heights.clear();
+                        if f.silent {
+                            heights.resize(n + 2, 0.0);
+                        } else {
+                            let left = f.channel(0);
+                            let right = if f.channels > 1 { f.channel(1) } else { left };
+                            heights.extend(left.iter().zip(right).map(|(a, b)| a.max(*b)));
+                            heights.resize(n, 0.0);
+                            for c in 0..2 {
+                                let k = c.min(f.channels.saturating_sub(1));
+                                heights.push(f.rms.get(k).copied().unwrap_or(0.0));
+                            }
+                        }
+                        if let Ok(mut g) = sh.lock() {
+                            g.history.push(now, captured, lag, &heights);
+                            g.silent = f.silent;
+                            for (c, p) in g.peak.iter_mut().enumerate() {
+                                let k = c.min(f.channels.saturating_sub(1));
+                                *p = if f.silent {
+                                    0.0
+                                } else {
+                                    f.peak.get(k).copied().unwrap_or(0.0)
+                                };
+                            }
+                            gap |= g
+                                .last_arrival
+                                .is_none_or(|t| now.duration_since(t) > CONTINUOUS);
+                            g.last_arrival = Some(now);
+                        }
+                    }
+                    if gap {
+                        wake();
                     }
                 }
                 en.store(true, Ordering::Release);
@@ -88,12 +154,13 @@ impl Feed {
             })
             .ok()?;
         Some(Feed {
-            latest,
+            shared,
             stop,
             ended,
             fd,
             thread: Some(thread),
             fps,
+            bands: n,
         })
     }
 
@@ -102,10 +169,27 @@ impl Feed {
         self.ended.load(Ordering::Acquire)
     }
 
-    /// The newest frame when it is newer than `seen`.
-    pub fn take(&self, seen: u64) -> Option<Latest> {
-        let g = self.latest.lock().ok()?;
-        (g.seq != seen).then(|| g.clone())
+    /// The bars and RMS levels at audio time `t` into `out` (`bands + 2`
+    /// values), the newest frame's place and lag, and its peak levels.
+    /// False before the first frame.
+    pub fn sample(
+        &self,
+        t: Instant,
+        out: &mut Vec<f32>,
+    ) -> Option<(Option<(Instant, Option<Duration>)>, [f32; 2])> {
+        let g = self.shared.lock().ok()?;
+        if !g.history.at(t, out) {
+            return None;
+        }
+        Some((g.history.newest(), g.peak))
+    }
+
+    /// A frame arrived within the last `CONTINUOUS`: the sound goes on.
+    pub fn flowing(&self, now: Instant) -> bool {
+        self.shared.lock().ok().is_some_and(|g| {
+            g.last_arrival
+                .is_some_and(|t| now.duration_since(t) <= CONTINUOUS)
+        })
     }
 }
 

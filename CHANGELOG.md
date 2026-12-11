@@ -1,3 +1,26 @@
+# NIRUAMP 0.10.0 (2026-12-11)
+
+- **The spectrum keeps pace with the music.** With NIRUAUVI (0.2.0) every
+  analysis frame is read (none dropped when several arrive at once) and
+  placed by the time its audio was captured; the bars are drawn on an even
+  repaint clock, a little behind the newest capture, and glide between
+  frames. They no longer step when the sound server hands audio over in
+  large blocks (the Spotify receiver used 105 ms blocks before NIRUSPOT
+  0.3.0). Up to 60 fps with NIRUAUVI (Settings: 60/30/20/15; NPLAY's CAVA
+  stays at most 30). Sync test in a private PipeWire (`tests/vis-sync.sh`):
+  click to bars about 10 ms at 30 fps, jerk of the bars a third lower, CPU
+  about 1 % of a core at 30 fps.
+- Settings → Smoothing (`visualization_smoothing`: `calm`, the default,
+  `balanced`, `direct`), NIRUAUVI's glide.
+- **The LED clock no longer jumps.** The position runs from the moment NPLAY
+  sampled it (`sampled_at`), not from when the message arrived, and a new
+  position less than a second off is reached by running up to 10 % faster or
+  slower for up to 2 s instead of jumping. Seeks, pauses, resumes and new
+  tracks still show at once. With NPLAY 2.3 and NIRUSPOT 0.3 the Spotify
+  position is the one the local receiver plays.
+- `NIRUAMP_TRACE=FILE` logs every painted frame (time, bars, shown and
+  NPLAY's position) for the sync test.
+
 # NIRUAMP 0.9.1 (2026-12-10)
 
 - **EQ finds NPLAY's music by its tag.** NPLAY 2.2.1 marks every stream it

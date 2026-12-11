@@ -410,10 +410,27 @@ impl NiruampApp {
                     self.prefs.visualization_fps = fps;
                     self.update_prefs(ctx);
                 }
+                ui.label(RichText::new("Smoothing").size(s(11.0)).color(p.foreground));
+                let mut motion = self.prefs.visualization_smoothing.clone();
+                crate::gui::ComboBox::from_id_salt("vis-motion-select")
+                    .selected_text(motion.clone())
+                    .show_ui(ui, |ui| {
+                        for choice in niruauvi_core::glide::Smoothing::ALL {
+                            ui.selectable_value(
+                                &mut motion,
+                                choice.as_str().to_string(),
+                                choice.as_str(),
+                            );
+                        }
+                    });
+                if motion != self.prefs.visualization_smoothing {
+                    self.prefs.visualization_smoothing = motion;
+                    self.update_prefs(ctx);
+                }
             });
             ui.label(
                 RichText::new(
-                    "Hidden: another workspace, fully covered or minimized. Lower rates save power; reduced motion uses 8 fps.",
+                    "Hidden: another workspace, fully covered or minimized. Lower rates save power; reduced motion uses 8 fps. Smoothing (NIRUAUVI): calm settles the flicker, direct shows the analysis as it is.",
                 )
                 .size(s(9.0))
                 .color(p.muted),

@@ -618,7 +618,7 @@ dependencies = [
 
 [[package]]
 name = "niruamp"
-version = "0.9.1"
+version = "0.10.0"
 dependencies = [
  "ab_glyph",
  "base64",
@@ -635,8 +635,8 @@ dependencies = [
 
 [[package]]
 name = "niruauvi-core"
-version = "0.1.0"
-source = "git+https://github.com/nirucon/niruauvi?tag=v0.1.0#7d2a5411291954f3062ab73c76a3a88a4f6e1329"
+version = "0.2.0"
+source = "git+https://github.com/nirucon/niruauvi?tag=v0.2.0#24a639c38243b0663340cc487f94bd1198bd4d28"
 dependencies = [
  "libc",
 ]

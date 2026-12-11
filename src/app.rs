@@ -181,10 +181,15 @@ pub(crate) struct VisState {
     /// Frames from NIRUAUVI's service instead of NPLAY (when installed).
     pub(crate) auvi: Option<crate::auvi::Feed>,
     pub(crate) auvi_mode: bool,
-    pub(crate) auvi_seen: u64,
     pub(crate) auvi_retry: Option<Instant>,
     /// Left and right VU needles (NIRUAUVI levels, VU ballistics).
     pub(crate) meters: [niruauvi_core::smooth::Meter; 2],
+    /// NIRUAUVI's bars on the audio's time line: the glide (as the lock
+    /// screen), the presentation delay, the even paint clock and a buffer.
+    pub(crate) glide: niruauvi_core::glide::Glide,
+    pub(crate) delay: niruauvi_core::glide::Delay,
+    pub(crate) due: Option<Instant>,
+    pub(crate) heights: Vec<f32>,
 }
 
 impl Default for VisState {
@@ -209,9 +214,12 @@ impl Default for VisState {
             last_frame: Instant::now(),
             auvi: None,
             auvi_mode: false,
-            auvi_seen: 0,
             auvi_retry: None,
             meters: Default::default(),
+            glide: niruauvi_core::glide::Glide::default(),
+            delay: niruauvi_core::glide::Delay::new(),
+            due: None,
+            heights: Vec::new(),
         }
     }
 }
@@ -383,7 +391,10 @@ pub struct NiruampApp {
     /// A `spotify.local_authorize` flow is running in NPLAY.
     pub(crate) spotify_local_authorizing: bool,
     pub(crate) revision: u64,
+    /// When NPLAY sampled `playback.position` (its `sampled_at`).
     pub(crate) received_at: Instant,
+    /// The LED clock, gliding over small corrections (`clock.rs`).
+    pub(crate) clock: crate::clock::SmoothClock,
     /// When the clock is next checked against NPLAY's real position.
     pub(crate) resync_at: Option<Instant>,
     pub(crate) resync_inflight: bool,
@@ -528,6 +539,7 @@ impl NiruampApp {
             spotify_local_authorizing: false,
             revision: 0,
             received_at: Instant::now(),
+            clock: crate::clock::SmoothClock::default(),
             resync_at: None,
             resync_inflight: false,
             pending: HashMap::new(),
@@ -635,7 +647,7 @@ impl NiruampApp {
         self.sources = snap.sources.clone();
         self.capabilities = snap.capabilities.clone();
         self.snapshot = snap;
-        self.received_at = Instant::now();
+        self.received_at = crate::clock::sampled_instant(self.playback.sampled_at, Instant::now());
         self.pending_play = None;
         self.vis.failed.clear();
         self.vis.retry_at = None;
@@ -677,7 +689,8 @@ impl NiruampApp {
         if fresh.duration > 0.0 {
             self.playback.duration = fresh.duration;
         }
-        self.received_at = Instant::now();
+        self.playback.sampled_at = fresh.sampled_at;
+        self.received_at = crate::clock::sampled_instant(fresh.sampled_at, Instant::now());
     }
 
     fn clamp_selection(&mut self) {
@@ -717,14 +730,52 @@ impl NiruampApp {
         value * self.prefs.scale
     }
 
+    /// The position NPLAY's latest message puts the music at right now.
+    fn position_target(&self, now: Instant) -> f64 {
+        let mut pos = self.playback.position;
+        if self.playback.status == "playing" {
+            pos += now
+                .saturating_duration_since(self.received_at)
+                .as_secs_f64();
+        }
+        let dur = self.playback.duration;
+        if dur > 0.0 {
+            pos = pos.min(dur);
+        }
+        pos.max(0.0)
+    }
+
+    /// `NIRUAMP_TRACE`: what this frame shows (see `trace.rs`).
+    fn trace_frame(&self) {
+        if !crate::trace::enabled() {
+            return;
+        }
+        crate::trace::frame(
+            &self.vis.displayed.shown,
+            self.position_now(),
+            self.position_target(Instant::now()),
+            &self.playback.status,
+        );
+    }
+
+    /// Once per frame: the LED clock follows NPLAY's position (`clock.rs`).
+    fn tick_clock(&mut self) {
+        let now = Instant::now();
+        let target = self.position_target(now);
+        let key = self.playback.current_key().map(str::to_string);
+        self.clock.update(
+            target,
+            self.playback.status == "playing",
+            key.as_deref(),
+            now,
+        );
+    }
+
     pub(crate) fn position_now(&self) -> f64 {
         if let Some(v) = self.scrub {
             return v.max(0.0);
         }
-        let mut pos = self.playback.position;
-        if self.playback.status == "playing" {
-            pos += self.received_at.elapsed().as_secs_f64();
-        }
+        let mut pos = self.clock.at(Instant::now());
         let dur = self.playback.duration;
         if dur > 0.0 {
             pos = pos.min(dur);
@@ -951,7 +1002,8 @@ impl NiruampApp {
                             self.sources = change.sources;
                         }
                         self.capabilities = change.capabilities;
-                        self.received_at = Instant::now();
+                        self.received_at =
+                            crate::clock::sampled_instant(self.playback.sampled_at, Instant::now());
                         self.pending_play = None;
                         self.scrub = None;
                         self.volume_preview = None;
@@ -1568,9 +1620,9 @@ impl NiruampApp {
         let fps = self.vis_fps();
         if !want {
             if self.vis.auvi.take().is_some() {
-                self.vis.target.iter_mut().for_each(|v| *v = 0.0);
-                self.vis.meters.iter_mut().for_each(|m| m.set(0.0, 0.0));
+                // The bars and needles fall to rest on the paint clock.
                 self.vis.settled = false;
+                self.vis.due.get_or_insert_with(Instant::now);
             }
             return true;
         }
@@ -1578,12 +1630,15 @@ impl NiruampApp {
             .vis
             .auvi
             .as_ref()
-            .is_some_and(|f| f.ended() || f.fps != fps)
+            .is_some_and(|f| f.ended() || f.fps != fps.max(30))
         {
             self.vis.auvi = None;
         }
         if self.vis.auvi.is_none() && self.vis.auvi_retry.is_none_or(|t| Instant::now() >= t) {
-            self.vis.auvi = crate::auvi::Feed::start(VIS_BARS as u16, fps, self.wake.clone());
+            // Frames at least 30 a second: the history then holds enough
+            // moments to interpolate between at any paint rate.
+            self.vis.auvi =
+                crate::auvi::Feed::start(VIS_BARS as u16, fps.max(30), self.wake.clone());
             self.vis.auvi_retry = self
                 .vis
                 .auvi
@@ -1594,26 +1649,6 @@ impl NiruampApp {
             }
         }
         true
-    }
-
-    /// Take NIRUAUVI's newest frame as the bars' and meters' target.
-    fn take_auvi_frame(&mut self) {
-        let Some(feed) = self.vis.auvi.as_ref() else {
-            return;
-        };
-        let Some(f) = feed.take(self.vis.auvi_seen) else {
-            return;
-        };
-        self.vis.auvi_seen = f.seq;
-        self.vis.last_frame = Instant::now();
-        if f.bars.len() != self.vis.displayed.len() {
-            self.vis.displayed.reset(&vec![0.0; f.bars.len()]);
-        }
-        self.vis.target = f.bars;
-        for c in 0..2 {
-            self.vis.meters[c].set(f.rms[c], f.peak[c]);
-        }
-        self.vis.settled = false;
     }
 
     fn subscribe_visualization(&mut self) {
@@ -1669,7 +1704,10 @@ impl NiruampApp {
         if self.reduce_motion {
             8
         } else {
-            self.prefs.visualization_fps.clamp(1, 30)
+            // 60 moves NIRUAUVI's spectrum more finely; NPLAY's CAVA path
+            // stays at 30 at most.
+            let max = if self.vis.auvi_mode { 60 } else { 30 };
+            self.prefs.visualization_fps.clamp(1, max)
         }
     }
 
@@ -1755,7 +1793,11 @@ impl NiruampApp {
 
     /// When the spectrum needs its next frame, if at all.
     fn vis_next(&self) -> Option<Instant> {
-        if !self.vis.active && !(self.vis.auvi_mode && !self.vis.settled) {
+        if self.vis.auvi_mode {
+            // NIRUAUVI: the even paint clock, while anything moves.
+            return self.vis.due;
+        }
+        if !self.vis.active {
             return None;
         }
         let interval = self.vis_interval();
@@ -1780,6 +1822,10 @@ impl NiruampApp {
 
     fn advance_visualization(&mut self) {
         let now = Instant::now();
+        if self.vis.auvi_mode {
+            self.advance_auvi(now);
+            return;
+        }
         if self.vis.displayed.is_empty() || self.vis.target.len() != self.vis.displayed.len() {
             self.vis.settled = true;
             self.vis.last_step = now;
@@ -1787,13 +1833,61 @@ impl NiruampApp {
         }
         let dt = (now - self.vis.last_step).as_secs_f32().clamp(0.001, 0.2);
         self.vis.last_step = now;
-        let bars = self.vis.displayed.step(&self.vis.target, dt);
-        let meters = !self.vis.auvi_mode || {
-            let a = self.vis.meters[0].step(dt);
-            let b = self.vis.meters[1].step(dt);
-            a && b
-        };
-        self.vis.settled = bars && meters;
+        self.vis.settled = self.vis.displayed.step(&self.vis.target, dt);
+    }
+
+    /// NIRUAUVI's spectrum as the lock screen moves it: the heights one
+    /// presentation delay behind the newest captured sound, interpolated
+    /// between the frames around that moment (frames sit on their capture
+    /// time, so PipeWire's uneven blocks do not show), moved through the
+    /// glide and painted on an even clock while anything moves.
+    fn advance_auvi(&mut self, now: Instant) {
+        let dt = (now - self.vis.last_step).as_secs_f32().clamp(0.0, 0.2);
+        self.vis.last_step = now;
+        let n = VIS_BARS as usize;
+        let at = now.checked_sub(self.vis.delay.get()).unwrap_or(now);
+        let mut heights = std::mem::take(&mut self.vis.heights);
+        let mut peak = [0.0f32; 2];
+        let mut flowing = false;
+        let mut caught_up = true;
+        match self
+            .vis
+            .auvi
+            .as_ref()
+            .and_then(|f| f.sample(at, &mut heights).map(|r| (r, f.flowing(now))))
+        {
+            Some(((newest, pk), fl)) => {
+                if let Some((t, lag)) = newest {
+                    self.vis.delay.update(lag, dt);
+                    caught_up = at >= t;
+                }
+                peak = pk;
+                flowing = fl;
+            }
+            None => heights.clear(),
+        }
+        if heights.len() != n + 2 {
+            heights.clear();
+            heights.resize(n + 2, 0.0);
+        }
+        let motion = crate::config::smoothing(&self.prefs.visualization_smoothing).motion();
+        if self.vis.glide.motion() != motion {
+            self.vis.glide.set_motion(motion);
+        }
+        let still = self.vis.glide.step(&heights[..n], dt);
+        for (c, m) in self.vis.meters.iter_mut().enumerate() {
+            m.set(heights[n + c], peak[c]);
+        }
+        let a = self.vis.meters[0].step(dt);
+        let b = self.vis.meters[1].step(dt);
+        self.vis.heights = heights;
+        self.vis
+            .displayed
+            .show(self.vis.glide.shown(), self.vis.glide.peaks());
+        let moving = flowing || !(still && caught_up && a && b);
+        self.vis.settled = !moving;
+        self.vis.due =
+            moving.then(|| niruauvi_core::glide::next_due(self.vis.due, now, self.vis_interval()));
     }
 
     fn tick_geometry(&mut self, ctx: &Context) {
@@ -3308,8 +3402,9 @@ impl NiruampApp {
         self.handle_dropped_files(ctx);
         self.handle_keys(ctx);
         self.text_input_active = false;
-        self.take_auvi_frame();
+        self.tick_clock();
         self.advance_visualization();
+        self.trace_frame();
         if self.immersive {
             self.draw_immersive(ctx);
         } else {

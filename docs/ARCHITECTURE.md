@@ -90,7 +90,15 @@ selection or steal text focus.
   and instance activation wake the UI. A window hidden to the tray, minimized,
   or (by default) unmapped/fully obscured schedules no frames at all.
 - Playing: one clock frame per second. The LED only renders whole seconds;
-  position is interpolated locally between authoritative samples.
+  position is interpolated locally between authoritative samples
+  (`src/clock.rs`: anchored at NPLAY's `sampled_at`, small corrections are
+  slewed at most 10 % over up to 2 s; a second or more, a seek, a pause or a
+  new track snaps).
+- Visualization with NIRUAUVI (`src/auvi.rs`): a reader thread takes every
+  frame from the shared service into a short history stamped with capture
+  times; the UI samples that history a little behind real time (the
+  measured delivery lag plus a margin) on an even repaint clock of up to
+  60 fps and glides between frames (niruauvi-core `glide`).
 - Visualization: NPLAY 1.8's push stream (`visualization.subscribe`, b64) or,
   with NPLAY 1.7, polls at the same rate; at most 30 fps (Settings: 30/20/15,
   reduced motion 8), levelled by `src/spectrum.rs` (a decibel scale around a slowly

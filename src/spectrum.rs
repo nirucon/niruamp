@@ -130,6 +130,14 @@ impl Bars {
         *self = Self::default();
     }
 
+    /// Show bars and caps moved elsewhere (NIRUAUVI's glide).
+    pub fn show(&mut self, shown: &[f32], peaks: &[f32]) {
+        self.shown.clear();
+        self.shown.extend_from_slice(shown);
+        self.peaks.clear();
+        self.peaks.extend_from_slice(peaks);
+    }
+
     /// Start over at `values` (a new bar count, or the first frame).
     pub fn reset(&mut self, values: &[f32]) {
         let n = values.len();

@@ -1,6 +1,6 @@
 [package]
 name = "niruamp"
-version = "0.9.1"
+version = "0.10.0"
 edition = "2021"
 rust-version = "1.85"
 description = "A Winamp-inspired frontend for NPLAY on the NIRUX desktop"
@@ -19,7 +19,7 @@ base64 = "0.22"
 ksni = { version = "0.3.7", default-features = false, features = ["blocking", "async-io"] }
 libc = "0.2"
 # NIRUAUVI's frame client (no FFT, no libpulse): spectrum and stereo levels.
-niruauvi-core = { git = "https://github.com/nirucon/niruauvi", tag = "v0.1.0", default-features = false }
+niruauvi-core = { git = "https://github.com/nirucon/niruauvi", tag = "v0.2.0", default-features = false }
 
 [profile.release]
 opt-level = 3

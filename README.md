@@ -52,7 +52,18 @@ about 15 ms, and no CPU at all while nothing changes.
   shared with the lock screen and the other visualisers, real left and right
   levels on the meters with VU ballistics (0 VU at -14 dBFS RMS), and no
   frames at all in silence. `visualization_source = "nplay"` keeps NPLAY's
-  CAVA stream.
+  CAVA stream. With NIRUAUVI the spectrum is drawn on an even repaint clock
+  at up to 60 fps (60/30/20/15 in Settings): every frame is placed by the
+  time its audio was captured and the bars glide between them, so they keep
+  pace with what is heard (about 10 ms behind at 30 fps in the sync test)
+  instead of stepping when frames arrive in bursts. Settings → Smoothing
+  (`visualization_smoothing`: `calm`, default, `balanced` or `direct`) sets
+  how much the bars are smoothed.
+- The LED clock runs from the position NPLAY sampled, at the moment NPLAY
+  sampled it (not when the message arrived), and glides to a new position
+  of less than a second instead of jumping back and forth on every update;
+  a seek, a pause or a new track shows at once. With NPLAY 2.3 and NIRUSPOT
+  0.3 the Spotify position is what the local receiver plays.
 - Real CAVA visualization at up to 30 fps (30/20/15 in Settings), pushed by
   NPLAY 1.8's visualization stream; it pauses (and NPLAY stops CAVA) while
   the window is hidden, covered, minimized or in the tray. Levels are shown
