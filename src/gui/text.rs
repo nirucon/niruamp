@@ -1,5 +1,8 @@
-//! Text for the canvas: the egui default faces (Ubuntu Light, Hack) embedded,
-//! an optional NIRUX font, and a lazily found fallback for missing glyphs.
+//! Text for the canvas: Nirufont Sans and Nirufont Mono when fontconfig has
+//! them (the NIRUX fonts, with the Nirufont icons merged in), else the egui
+//! default faces (Ubuntu Light, Hack) embedded; an optional NIRUX font
+//! (`font_path`) that wins over both; Nirufont Icons for an icon the face
+//! lacks; and a lazily found fallback for other missing glyphs.
 //! Coverage masks are cached per (font, glyph, size), so a frame of text costs
 //! blits, not rasterisation.
 use ab_glyph::{point, Font, FontArc, GlyphId, PxScale, ScaleFont};
@@ -42,6 +45,7 @@ impl Galley {
 pub struct Fonts {
     prop: FontArc,
     mono: FontArc,
+    icons: Option<FontArc>,
     fallback: Option<Option<FontArc>>,
     masks: HashMap<(u8, u16, u32), Option<Mask>>,
     advances: HashMap<(bool, char, u32), (u8, f32)>,
@@ -55,9 +59,11 @@ impl Default for Fonts {
 
 impl Fonts {
     pub fn new() -> Self {
+        let (prop, mono) = default_faces();
         Self {
-            prop: FontArc::try_from_slice(UBUNTU_LIGHT).expect("embedded font"),
-            mono: FontArc::try_from_slice(HACK).expect("embedded font"),
+            prop,
+            mono,
+            icons: nirufont().icons.clone(),
             fallback: None,
             masks: HashMap::new(),
             advances: HashMap::new(),
@@ -75,10 +81,7 @@ impl Fonts {
                 self.prop = f.clone();
                 self.mono = f;
             }
-            None => {
-                self.prop = FontArc::try_from_slice(UBUNTU_LIGHT).expect("embedded font");
-                self.mono = FontArc::try_from_slice(HACK).expect("embedded font");
-            }
+            None => (self.prop, self.mono) = default_faces(),
         }
         self.masks.clear();
         self.advances.clear();
@@ -88,12 +91,43 @@ impl Fonts {
         match which {
             0 => Some(&self.prop),
             1 => Some(&self.mono),
+            3 => self.icons.as_ref(),
             _ => self.fallback.as_ref().and_then(|f| f.as_ref()),
         }
     }
 
-    /// Which face draws `c`: the family's own, Ubuntu for mono, or the
-    /// system fallback.
+    /// True when a Nirufont icon (or any character) can be drawn by the
+    /// family's own face, the other family or Nirufont Icons: the views
+    /// draw their icons from the font then, else their old shapes and
+    /// glyphs.
+    pub fn has(&mut self, mono: bool, c: char) -> bool {
+        let which = self.pick(mono, c);
+        self.face(which).is_some_and(|f| f.glyph_id(c).0 != 0)
+    }
+
+    /// The ink of `c` at `size`: (left, top, width, height) in pixels from
+    /// the pen on the baseline (top negative above it); `None` without ink.
+    pub fn ink(&mut self, mono: bool, c: char, size: f32) -> Option<(f32, f32, f32, f32)> {
+        let which = self.pick(mono, c);
+        let f = self.face(which)?;
+        let glyph = f
+            .glyph_id(c)
+            .with_scale_and_position(PxScale::from(size), point(0.0, 0.0));
+        let b = f.outline_glyph(glyph)?.px_bounds();
+        Some((b.min.x, b.min.y, b.width(), b.height()))
+    }
+
+    /// `icon` when it can be drawn, else `fallback` (the old glyph).
+    pub fn icon_or(&mut self, mono: bool, icon: char, fallback: char) -> char {
+        if self.has(mono, icon) {
+            icon
+        } else {
+            fallback
+        }
+    }
+
+    /// Which face draws `c`: the family's own, the proportional face for
+    /// mono, Nirufont Icons for a Nirufont icon, or the system fallback.
     fn pick(&mut self, mono: bool, c: char) -> u8 {
         let own = if mono { 1 } else { 0 };
         if c.is_ascii() || self.face(own).is_some_and(|f| f.glyph_id(c).0 != 0) {
@@ -101,6 +135,12 @@ impl Fonts {
         }
         if mono && self.prop.glyph_id(c).0 != 0 {
             return 0;
+        }
+        if is_nirufont_icon(c) {
+            if self.icons.as_ref().is_some_and(|f| f.glyph_id(c).0 != 0) {
+                return 3;
+            }
+            return own;
         }
         let fb = self.fallback.get_or_insert_with(load_fallback);
         match fb {
@@ -279,6 +319,99 @@ fn rasterise(f: &FontArc, gid: GlyphId, px: f32) -> Option<Mask> {
     })
 }
 
+/// True for a codepoint of Nirufont's icon range (Supplementary Private Use
+/// Area-B: Outline from U+100000, Solid at + 0x8000).
+pub fn is_nirufont_icon(c: char) -> bool {
+    (0x10_0000..=0x10_FFFD).contains(&u32::from(c))
+}
+
+/// The Nirufont faces fontconfig has, found once per run.
+struct Nirufont {
+    sans: Option<FontArc>,
+    mono: Option<FontArc>,
+    icons: Option<FontArc>,
+}
+
+fn nirufont() -> &'static Nirufont {
+    static FOUND: std::sync::OnceLock<Nirufont> = std::sync::OnceLock::new();
+    FOUND.get_or_init(|| {
+        if std::env::var_os("NIRUAMP_NO_NIRUFONT").is_some() {
+            return Nirufont {
+                sans: None,
+                mono: None,
+                icons: None,
+            };
+        }
+        // One fc-list for the three faces. Only a file whose family is
+        // Nirufont counts, and only when it really holds the icons (the
+        // NIRUX logo, U+100000).
+        let list = std::process::Command::new("fc-list")
+            .args(["-f", "%{family[0]}|%{style[0]}|%{file}\\n", ":"])
+            .stderr(std::process::Stdio::null())
+            .output()
+            .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
+            .unwrap_or_default();
+        let found = |family: &str, style: &str| -> Option<FontArc> {
+            list.lines()
+                .filter_map(|l| {
+                    let mut it = l.splitn(3, '|');
+                    Some((it.next()?, it.next()?, it.next()?))
+                })
+                .filter(|(f, s, _)| *f == family && *s == style)
+                .find_map(|(_, _, p)| {
+                    map_font(p.trim()).filter(|f| f.glyph_id('\u{100000}').0 != 0)
+                })
+        };
+        Nirufont {
+            sans: found("Nirufont Sans", "Regular"),
+            mono: found("Nirufont Mono", "Regular"),
+            icons: found("Nirufont Icons", "Outline"),
+        }
+    })
+}
+
+/// Map a font file read-only for the rest of the run: only the pages in
+/// use count as memory.
+fn map_font(path: &str) -> Option<FontArc> {
+    use std::os::fd::AsRawFd;
+    let f = std::fs::File::open(path).ok()?;
+    let len = f.metadata().ok()?.len() as usize;
+    if len == 0 {
+        return None;
+    }
+    // SAFETY: a private read-only mapping that is never unmapped; font
+    // files are replaced, not rewritten in place, by package managers.
+    let bytes: &'static [u8] = unsafe {
+        let p = libc::mmap(
+            std::ptr::null_mut(),
+            len,
+            libc::PROT_READ,
+            libc::MAP_PRIVATE,
+            f.as_raw_fd(),
+            0,
+        );
+        if p == libc::MAP_FAILED {
+            return None;
+        }
+        std::slice::from_raw_parts(p as *const u8, len)
+    };
+    FontArc::try_from_slice(bytes).ok()
+}
+
+/// The faces without a NIRUX `font_path`: Nirufont Sans and Mono when
+/// installed, else the embedded Ubuntu Light and Hack (each on its own).
+fn default_faces() -> (FontArc, FontArc) {
+    let n = nirufont();
+    (
+        n.sans
+            .clone()
+            .unwrap_or_else(|| FontArc::try_from_slice(UBUNTU_LIGHT).expect("embedded font")),
+        n.mono
+            .clone()
+            .unwrap_or_else(|| FontArc::try_from_slice(HACK).expect("embedded font")),
+    )
+}
+
 /// A system font for symbols the embedded faces lack (arrows, check marks).
 fn load_fallback() -> Option<FontArc> {
     let mut paths = Vec::new();
@@ -321,6 +454,53 @@ mod tests {
         let one = f.layout_no_wrap("alpha beta", false, 12.0);
         assert_eq!(one.lines.len(), 1);
         assert!(one.size.x > 30.0);
+    }
+
+    /// The faces of a computer without Nirufont.
+    fn embedded() -> Fonts {
+        Fonts {
+            prop: FontArc::try_from_slice(UBUNTU_LIGHT).unwrap(),
+            mono: FontArc::try_from_slice(HACK).unwrap(),
+            icons: None,
+            fallback: Some(None),
+            masks: HashMap::new(),
+            advances: HashMap::new(),
+        }
+    }
+
+    #[test]
+    fn without_nirufont_icons_fall_back_to_the_old_glyph() {
+        let mut f = embedded();
+        assert!(is_nirufont_icon(nirufont_icons::PLAY));
+        assert!(is_nirufont_icon(nirufont_icons::solid(
+            nirufont_icons::PLAY
+        )));
+        assert!(!is_nirufont_icon('▶'));
+        assert!(!f.has(false, nirufont_icons::PLAY));
+        assert_eq!(f.icon_or(false, nirufont_icons::PLAY, '>'), '>');
+        assert!(f.has(false, 'A') && f.has(true, 'Ö'));
+    }
+
+    #[test]
+    fn nirufont_when_installed_draws_its_icons() {
+        let n = nirufont();
+        let Some(sans) = &n.sans else {
+            eprintln!("Nirufont is not installed: skipped");
+            return;
+        };
+        assert!(sans.glyph_id(nirufont_icons::PLAY).0 != 0);
+        let mut f = Fonts::new();
+        f.set_custom(None);
+        assert!(f.has(false, nirufont_icons::PLAY));
+        assert!(f.has(true, nirufont_icons::solid(nirufont_icons::SHUFFLE)));
+        assert_eq!(
+            f.icon_or(false, nirufont_icons::STOP, '#'),
+            nirufont_icons::STOP
+        );
+        // Two cells of Nirufont Mono are twice a letter's advance.
+        let one = f.width("a", true, 12.0);
+        let shuffle = f.width(&nirufont_icons::SHUFFLE.to_string(), true, 12.0);
+        assert!((shuffle - 2.0 * one).abs() < 0.01, "{shuffle} vs {one}");
     }
 
     #[test]

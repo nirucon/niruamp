@@ -1,3 +1,23 @@
+# NIRUAMP 0.11.0 (2026-12-12)
+
+- **Nirufont.** When fontconfig has Nirufont (NIRUX installs it), NIRUAMP
+  draws its text in Nirufont Sans (was the embedded Ubuntu Light) and
+  Nirufont Mono (was Hack), and the buttons (transport, eject, shuffle,
+  repeat, EQ, playlist, library, search, settings, volume, mute, pin,
+  window and list buttons) and the display's PLAY / PAUSE / STOP / LOAD mark
+  use the Nirufont icons, scaled to fill each button. The transport keeps
+  its filled look with the Solid drawings; an active button (playing, pin
+  on, an open panel) shows the Solid drawing too, and mute is always Solid.
+- **The old look stays the fallback.** Without Nirufont (or with
+  `NIRUAMP_NO_NIRUFONT` set) the embedded Ubuntu Light and Hack faces, the
+  icons drawn in code and the old display glyphs (▶ ‖ ■ …) are used exactly
+  as before. Each icon is checked against the font that would draw it.
+- A NIRUX `font_path` (`appearance.toml`) still wins for the text; a
+  Nirufont icon it lacks comes from Nirufont Icons when installed.
+- The Nirufont faces are found with one `fc-list` at start and mapped
+  read-only, so memory and the first frame stay as they were (Xvfb test:
+  under 20 MB RSS, first frame under 1 s, with and without Nirufont).
+
 # NIRUAMP 0.10.0 (2026-12-11)
 
 - **The spectrum keeps pace with the music.** With NIRUAUVI (0.2.0) every

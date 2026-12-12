@@ -191,11 +191,12 @@ pub fn icon_button_rect(
     } else {
         palette.foreground
     };
-    draw_icon(
+    draw_icon_state(
         &ui.painter(),
         icon,
         rect.shrink(rect.height() * 0.22),
         color,
+        active && enabled,
     );
     if response.has_focus() && enabled {
         ui.painter().rect_stroke(
@@ -231,7 +232,103 @@ fn painter_bevel_inset(painter: &Painter, rect: Rect, fill: Color32, palette: &P
     );
 }
 
+impl Icon {
+    /// The Nirufont icon for this control (Outline; the caller asks for
+    /// Solid in an active or alert state).
+    pub fn nirufont(self) -> char {
+        use nirufont_icons as nf;
+        match self {
+            Icon::Play => nf::PLAY,
+            Icon::Pause => nf::PAUSE,
+            Icon::Stop => nf::STOP,
+            Icon::Prev => nf::PREV,
+            Icon::Next => nf::NEXT,
+            Icon::Eject => nf::EJECT,
+            Icon::Shuffle => nf::SHUFFLE,
+            Icon::Repeat => nf::REPEAT,
+            Icon::Equalizer => nf::EQUALIZER,
+            Icon::Playlist => nf::PLAYLIST,
+            Icon::Search => nf::SEARCH,
+            Icon::Settings => nf::SETTINGS,
+            Icon::Browser => nf::LIBRARY,
+            Icon::Volume => nf::VOLUME_HIGH,
+            Icon::Mute => nf::solid(nf::VOLUME_MUTE),
+            Icon::Pin => nf::PIN,
+            Icon::Minimize => nf::WINDOW_MINIMIZE,
+            Icon::Close => nf::CLOSE,
+            Icon::Add => nf::PLUS,
+            Icon::Remove => nf::MINUS,
+            Icon::Up => nf::CHEVRON_UP,
+            Icon::Down => nf::CHEVRON_DOWN,
+            Icon::Heart => nf::HEART,
+            Icon::Back => nf::ARROW_LEFT,
+            Icon::Clock => nf::CLOCK,
+            Icon::Queue => nf::VIEW_LIST,
+            Icon::Refresh => nf::REFRESH,
+            Icon::Fullscreen => nf::WINDOW_FULLSCREEN,
+            Icon::Skin => nf::THEMES,
+        }
+    }
+}
+
+/// Draw `c`, a Nirufont icon, as large as fits `rect` (like the drawn
+/// shapes, which fill it), centred on its ink. False when no installed font
+/// has it: the caller draws its own shape.
+fn draw_font_icon(painter: &Painter, c: char, rect: Rect, color: Color32) -> bool {
+    const REF: f32 = 100.0;
+    let fit = painter.ctx().fonts_mut(|f| {
+        if !f.has(false, c) {
+            return None;
+        }
+        let (_, _, w, h) = f.ink(false, c, REF)?;
+        // Fit the ink, but never beyond the size whose 16-unit icon box
+        // (0.96 em) is 1.4 times the rect: a thin icon such as a minus
+        // stays a line, not a bar.
+        let size = (REF * (rect.width() / w).min(rect.height() / h))
+            .min(rect.height().min(rect.width()) / 0.96 * 1.4)
+            .max(6.0);
+        let (x, y, w, h) = f.ink(false, c, size)?;
+        Some((size, f.ascent(false, size), x, y, w, h))
+    });
+    let Some((size, ascent, x, y, w, h)) = fit else {
+        return false;
+    };
+    // The galley's top is one ascent above the baseline; the ink sits at
+    // (x, y) from the pen on the baseline.
+    let c_pos = rect.center();
+    let left = c_pos.x - (x + w / 2.0);
+    let top = c_pos.y - (ascent + y + h / 2.0);
+    painter.text(
+        pos2(left.round(), top.round()),
+        crate::gui::Align2::LEFT_TOP,
+        c,
+        FontId::proportional(size),
+        color,
+    );
+    true
+}
+
 pub fn draw_icon(painter: &Painter, icon: Icon, rect: Rect, color: Color32) {
+    draw_icon_state(painter, icon, rect, color, false);
+}
+
+/// An icon from Nirufont when it is installed (Solid when `solid`, for an
+/// active control), else the original drawn shape.
+pub fn draw_icon_state(painter: &Painter, icon: Icon, rect: Rect, color: Color32, solid: bool) {
+    // The transport keeps the deck's filled look: Solid drawings.
+    let solid = solid
+        || matches!(
+            icon,
+            Icon::Play | Icon::Pause | Icon::Stop | Icon::Prev | Icon::Next | Icon::Eject
+        );
+    let glyph = if solid {
+        nirufont_icons::solid(icon.nirufont())
+    } else {
+        icon.nirufont()
+    };
+    if draw_font_icon(painter, glyph, rect, color) {
+        return;
+    }
     let w = rect.width();
     let h = rect.height();
     let thick = (w.min(h) * 0.13).clamp(1.3, 3.0);

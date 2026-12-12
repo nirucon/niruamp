@@ -269,6 +269,14 @@ custom `~/.config/niruwm/themes/NAME.toml`, `appearance.toml` overrides) or,
 outside the NIRUX session, the current Omarchy theme. The full resolution
 order is in [docs/WAYLAND.md](docs/WAYLAND.md#theme-resolution).
 
+Fonts: with Nirufont installed (NIRUX installs it), the text is drawn in
+Nirufont Sans and Nirufont Mono and the transport, EQ, playlist and window
+buttons use the Nirufont icons (Solid for the transport and for an active
+button). Without Nirufont the embedded Ubuntu Light and Hack faces and the
+icons drawn in code are used, as before. A NIRUX `font_path` in
+`appearance.toml` still wins for the text; icons it lacks then come from
+Nirufont Icons when installed.
+
 Environment variables:
 
 | Variable | Effect |
@@ -280,6 +288,7 @@ Environment variables:
 | `NIRUAMP_TIMING` | Print the time to the first frame |
 | `NIRUAMP_SCREENSHOT=PATH` | Save a PNG of the window (`NIRUAMP_SCREENSHOT_DELAY` seconds after start) |
 | `NIRUAMP_NO_SHM` | Present with `PutImage` instead of MIT-SHM |
+| `NIRUAMP_NO_NIRUFONT` | Ignore an installed Nirufont: embedded fonts and drawn icons (any value) |
 
 ## Files and paths
 
@@ -424,4 +433,5 @@ that's a nice bonus.
 ## License
 
 MIT License, see [LICENSE](LICENSE). Copyright (c) 2026 Nicklas Rudolfsson.
-Original artwork and icons are drawn in code.
+Original artwork and icons are drawn in code; with Nirufont installed the
+icons come from Nirufont Icons (SIL Open Font License, part of NIRUX).

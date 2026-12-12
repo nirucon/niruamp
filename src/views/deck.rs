@@ -846,20 +846,26 @@ impl NiruampApp {
         let inner = vfd.shrink2(vec2(s(8.0), s(6.0)));
         let on = p.led;
         let ghost = skin::alpha(p.led, 0.07);
-        let status = if self.playback.is_playing() {
-            "▶ PLAY"
+        // Nirufont's icons when installed (Solid on the lit display), else
+        // the old glyphs.
+        let (mark, word) = if self.playback.is_playing() {
+            ((nirufont_icons::PLAY, '▶'), "PLAY")
         } else if self.playback.is_loading() {
-            "… LOAD"
+            ((nirufont_icons::HOURGLASS, '…'), "LOAD")
         } else if self.playback.status == "paused" {
-            "‖ PAUSE"
+            ((nirufont_icons::PAUSE, '‖'), "PAUSE")
         } else {
-            "■ STOP"
+            ((nirufont_icons::STOP, '■'), "STOP")
         };
+        let mark = ui
+            .ctx()
+            .fonts_mut(|f| f.icon_or(false, nirufont_icons::solid(mark.0), mark.1));
+        let status = format!("{mark} {word}");
         skin::glow_text(
             &painter,
             inner.left_top(),
             Align2::LEFT_TOP,
-            status,
+            &status,
             FontId::proportional(s(8.5)),
             on,
         );
