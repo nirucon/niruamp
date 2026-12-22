@@ -394,6 +394,48 @@ pub struct LibraryInfo {
     pub last_scan: serde_json::Value,
 }
 
+impl LibraryInfo {
+    /// `(label, offline)` for every library root. A root is offline when
+    /// NPLAY's last scan could not reach it (a media server that is down, an
+    /// unplugged disk); NPLAY keeps its tracks and scans it again next time.
+    pub fn sources(&self) -> Vec<(String, bool)> {
+        let offline: Vec<&str> = self
+            .last_scan
+            .get("offline")
+            .and_then(serde_json::Value::as_array)
+            .map(|a| a.iter().filter_map(serde_json::Value::as_str).collect())
+            .unwrap_or_default();
+        let mut out: Vec<(String, bool)> = self
+            .roots
+            .iter()
+            .map(|r| (source_label(r), offline.contains(&r.as_str())))
+            .collect();
+        for r in offline {
+            if !self.roots.iter().any(|x| x == r) {
+                out.push((source_label(r), true));
+            }
+        }
+        out
+    }
+}
+
+/// A library root as people say it: `/mnt/nifelheim/music` (a NIRUX media
+/// server mount) is "music on nifelheim"; any other root is its path.
+pub fn source_label(root: &str) -> String {
+    let parts: Vec<&str> = root.trim_end_matches('/').split('/').collect();
+    match parts.as_slice() {
+        ["", "mnt", host, rest @ ..]
+            if !host.is_empty() && *host != "media" && !rest.is_empty() =>
+        {
+            format!("{} on {host}", rest.join("/"))
+        }
+        ["", "mnt", "media", rest @ ..] if !rest.is_empty() => {
+            format!("{} on the media server", rest.join("/"))
+        }
+        _ => root.to_string(),
+    }
+}
+
 #[derive(Clone, Debug, Default, Deserialize)]
 pub struct SystemInfo {
     #[serde(default)]
@@ -445,6 +487,35 @@ pub struct QueueResponse {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn library_sources_mark_offline_roots() {
+        assert_eq!(source_label("/mnt/nifelheim/music"), "music on nifelheim");
+        assert_eq!(source_label("/mnt/nifelheim/mp3/"), "mp3 on nifelheim");
+        assert_eq!(
+            source_label("/mnt/media/music"),
+            "music on the media server"
+        );
+        assert_eq!(source_label("/home/u/Music"), "/home/u/Music");
+        assert_eq!(source_label("/mnt/nifelheim"), "/mnt/nifelheim");
+        let lib: LibraryInfo = serde_json::from_value(serde_json::json!({
+            "roots": ["/home/u/Music", "/mnt/nifelheim/music"],
+            "tracks": 3,
+            "last_scan": {"offline": ["/mnt/nifelheim/music"]},
+        }))
+        .unwrap();
+        assert_eq!(
+            lib.sources(),
+            vec![
+                ("/home/u/Music".to_string(), false),
+                ("music on nifelheim".to_string(), true)
+            ]
+        );
+        // Before the first scan nothing is known to be offline.
+        let lib: LibraryInfo =
+            serde_json::from_value(serde_json::json!({"roots": ["/a"], "last_scan": {}})).unwrap();
+        assert_eq!(lib.sources(), vec![("/a".to_string(), false)]);
+    }
 
     #[test]
     fn track_key_falls_back_to_source_and_id() {

@@ -1023,13 +1023,27 @@ impl NiruampApp {
                 let text = if let Some(err) = params.get("error").and_then(Value::as_str) {
                     format!("Library scan failed: {err}")
                 } else if let Some(result) = params.get("result") {
-                    format!(
+                    let offline: Vec<String> = result
+                        .get("offline")
+                        .and_then(Value::as_array)
+                        .map(|a| {
+                            a.iter()
+                                .filter_map(Value::as_str)
+                                .map(crate::model::source_label)
+                                .collect()
+                        })
+                        .unwrap_or_default();
+                    let mut text = format!(
                         "Library scan · {} checked · {} new · {} updated · {} removed",
                         result.get("checked").and_then(Value::as_u64).unwrap_or(0),
                         result.get("new").and_then(Value::as_u64).unwrap_or(0),
                         result.get("updated").and_then(Value::as_u64).unwrap_or(0),
                         result.get("removed").and_then(Value::as_u64).unwrap_or(0),
-                    )
+                    );
+                    if !offline.is_empty() {
+                        text += &format!(" · {} offline", offline.join(", "));
+                    }
+                    text
                 } else {
                     "Library scan finished".to_string()
                 };

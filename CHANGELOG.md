@@ -1,3 +1,11 @@
+# NIRUAMP 0.12.0 (2026-12-22)
+
+- **Offline library sources.** Settings, Library lists each library root by
+  name ("music on nifelheim" for a NIRUX media server mount) and marks a
+  root NPLAY's last scan could not reach as "offline, tracks kept". The scan
+  message names offline roots too. Works with any NPLAY; NPLAY 2.5.0 also
+  reports a media server that drops out during a scan.
+
 # NIRUAMP 0.11.0 (2026-12-12)
 
 - **Nirufont.** When fontconfig has Nirufont (NIRUX installs it), NIRUAMP

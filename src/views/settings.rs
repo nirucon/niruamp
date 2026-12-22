@@ -656,7 +656,6 @@ impl NiruampApp {
         let scale = self.prefs.scale;
         let s = move |v: f32| v * scale;
         Self::setting_frame(&p, scale, ui, "LIBRARY", |ui| {
-            let roots = self.settings.values.library.roots.join(" : ");
             ui.label(
                 RichText::new(format!(
                     "{} indexed tracks",
@@ -665,7 +664,17 @@ impl NiruampApp {
                 .size(s(11.0))
                 .color(p.foreground),
             );
-            ui.label(RichText::new(roots).size(s(9.0)).color(p.muted));
+            for (label, offline) in self.settings.values.library.sources() {
+                if offline {
+                    ui.label(
+                        RichText::new(format!("{label}: offline, tracks kept"))
+                            .size(s(9.0))
+                            .color(p.warning),
+                    );
+                } else {
+                    ui.label(RichText::new(label).size(s(9.0)).color(p.muted));
+                }
+            }
             ui.horizontal(|ui| {
                 if ui.button("SCAN CHANGES").clicked() {
                     self.request(
